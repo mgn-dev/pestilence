@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://ddnpnht4vs4ic"]
+
+[ext_resource type="Script" uid="uid://cu6ewwfakwymw" path="res://scripts/wall.gd" id="1_lovbj"]
+
+[node name="Wall" type="StaticBody2D" unique_id=1953689226]
+collision_mask = 0
+script = ExtResource("1_lovbj")
