@@ -11,3 +11,7 @@ script = ExtResource("1_8afob")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=823530847]
 shape = SubResource("RectangleShape2D_2s28j")
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=33796350]
+position_smoothing_enabled = true
+position_smoothing_speed = 8.0
