@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://fs42naai28w0"]
 
 [ext_resource type="Script" uid="uid://diwgoeou5h72a" path="res://scripts/player.gd" id="1_8afob"]
+[ext_resource type="SpriteFrames" uid="uid://dno73pfknrvch" path="res://assets/sprites/adventurer/player_frames.tres" id="2_dovo2"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_2s28j"]
 size = Vector2(32, 32)
@@ -15,3 +16,8 @@ shape = SubResource("RectangleShape2D_2s28j")
 [node name="Camera2D" type="Camera2D" parent="." unique_id=33796350]
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=1623707278]
+position = Vector2(0, -13)
+sprite_frames = ExtResource("2_dovo2")
+animation = &"attack2_up"
