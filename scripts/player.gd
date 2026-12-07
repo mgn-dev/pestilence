@@ -23,6 +23,9 @@ const ATTACK_COST := 8.0
 const STAMINA_REGEN := 45.0
 const STAMINA_DELAY := 0.4
 const INVULN_TIME := 0.6
+const BLOOD_COST := 15.0
+const BLOOD_SLOW := 0.5
+const BLOOD_ANGLE := {"right": 0.0, "down": PI * 0.5, "left": PI, "up": -PI * 0.5}
 
 const TRANSFORM_BURST := 15.0
 const TRANSFORM_RATE := 4.0
@@ -39,6 +42,9 @@ var hit_shape: CollisionShape2D
 var hit_bodies: Array = []
 var frames_human: SpriteFrames
 var frames_dark: SpriteFrames
+var blood: Node2D
+var blood_acc := 0.0
+var breathing := false
 
 var facing := "down"
 var attacking := false
@@ -70,6 +76,8 @@ func _ready() -> void:
 	frames_human = sprite.sprite_frames
 	frames_dark = load("res://assets/sprites/player_frames_dark.tres")
 	sprite.play("idle_down")
+	blood = preload("res://scripts/blood_breath.gd").new()
+	add_child(blood)
 	GameState.restore_to(self)
 
 func _physics_process(delta: float) -> void:
@@ -88,12 +96,24 @@ func _physics_process(delta: float) -> void:
 		_try_attack()
 	if Input.is_action_just_pressed("transform"):
 		_toggle_transform()
+	
+	breathing = Input.is_action_pressed("blood") and hp > 1 and not attacking
+	blood.set_active(breathing)
+	if breathing:
+		blood.rotation = BLOOD_ANGLE[facing]
+		blood.position = Vector2(0, -20) + Vector2.from_angle(blood.rotation) * 4.0
+		blood_acc += BLOOD_COST * delta
+		var whole := int(blood_acc)
+		if whole > 0:
+			blood_acc -= whole
+			hp = maxi(hp - whole, 1)
+			health_changed.emit(hp, MAX_HP)
 
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if attacking:
 		velocity = Vector2.ZERO
 	else:
-		velocity = dir * SPEED * (T_SPEED_MULT if transformed else 1.0)
+		velocity = dir * SPEED * (T_SPEED_MULT if transformed else 1.0) * (BLOOD_SLOW if breathing else 1.0)
 		if dir != Vector2.ZERO:
 			if absf(dir.x) >= absf(dir.y):
 				facing = "right" if dir.x > 0.0 else "left"
