@@ -39,6 +39,12 @@ const DASH_COOLDOWN := 0.45
 const DASH_COST := 20.0
 const GHOST_INTERVAL := 0.04
 
+const FLASH_SPEED := 2400.0
+const FLASH_TIME := 0.05
+const FLASH_COOLDOWN := 0.35
+const FLASH_DAMAGE := 20
+const FLASH_WIDTH := 28.0
+
 const TRANSFORM_BURST := 15.0
 const TRANSFORM_RATE := 4.0
 const HUMAN_DECAY := 6.0
@@ -76,6 +82,10 @@ var dash_time := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector2.ZERO
 var ghost_cd := 0.0
+var flash_dashing := false
+var flash_start := Vector2.ZERO
+var dash_hit_bodies: Array = []
+var saved_mask := 0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -103,7 +113,10 @@ func _physics_process(delta: float) -> void:
 	invuln = maxf(invuln - delta, 0.0)
 	transform_cd = maxf(transform_cd - delta, 0.0)
 	dash_cd = maxf(dash_cd - delta, 0.0)
-	sprite.modulate.a = 0.4 if (invuln > 0.0 and int(invuln * 20.0) % 2 == 0) else 1.0
+	if flash_dashing:
+		sprite.modulate = Color(1.8, 0.9, 2.5, 0.85)
+	else:
+		sprite.modulate = Color(1.0, 1.0, 1.0, 0.4 if (invuln > 0.0 and int(invuln * 20.0) % 2 == 0) else 1.0)
 	if stamina_delay > 0.0:
 		stamina_delay -= delta
 	elif stamina < MAX_STAMINA:
@@ -131,13 +144,20 @@ func _physics_process(delta: float) -> void:
 			hp = maxi(hp - whole, 1)
 			health_changed.emit(hp, MAX_HP)
 
+	var prev_pos := global_position
+
 	if dash_time > 0.0:
+		var step := minf(dash_time, delta)
 		dash_time = maxf(dash_time - delta, 0.0)
-		velocity = dash_dir * DASH_SPEED * (T_SPEED_MULT if transformed else 1.0)
-		ghost_cd -= delta
-		if ghost_cd <= 0.0:
-			ghost_cd = GHOST_INTERVAL
+		if flash_dashing:
+			velocity = dash_dir * FLASH_SPEED * (step / delta)
 			_spawn_ghost()
+		else:
+			velocity = dash_dir * DASH_SPEED
+			ghost_cd -= delta
+			if ghost_cd <= 0.0:
+				ghost_cd = GHOST_INTERVAL
+				_spawn_ghost()
 	elif attacking:
 		velocity = Vector2.ZERO
 	else:
@@ -148,6 +168,11 @@ func _physics_process(delta: float) -> void:
 		if sprite.animation != anim:
 			sprite.play(anim)
 	move_and_slide()
+
+	if flash_dashing:
+		_check_flash_hits(prev_pos, global_position)
+		if dash_time <= 0.0:
+			_end_flash_dash()
 
 	if hit_active:
 		for body in hitbox.get_overlapping_bodies():
@@ -175,10 +200,62 @@ func _try_dash(dir: Vector2) -> void:
 		_update_facing(dash_dir)
 	else:
 		dash_dir = FACING_VEC[facing]
-	dash_time = DASH_TIME
-	dash_cd = DASH_COOLDOWN
 	ghost_cd = 0.0
+	if transformed:
+		flash_dashing = true
+		flash_start = global_position
+		dash_hit_bodies.clear()
+		saved_mask = collision_mask
+		collision_mask &= ~ENEMY_MASK
+		dash_time = FLASH_TIME
+		dash_cd = FLASH_COOLDOWN
+		_spawn_ghost()
+	else:
+		dash_time = DASH_TIME
+		dash_cd = DASH_COOLDOWN
 	sprite.play("run_" + facing)
+
+func _check_flash_hits(from_pos: Vector2, to_pos: Vector2) -> void:
+	var diff := to_pos - from_pos
+	var dist := diff.length()
+	if dist < 1.0:
+		return
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(dist + FLASH_WIDTH, FLASH_WIDTH)
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = shape
+	query.transform = Transform2D(diff.angle(), (from_pos + to_pos) * 0.5)
+	query.collision_mask = ENEMY_MASK
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	for hit in get_world_2d().direct_space_state.intersect_shape(query):
+		var body: Node = hit["collider"]
+		if body not in dash_hit_bodies:
+			dash_hit_bodies.append(body)
+			if body.has_method("take_damage"):
+				body.take_damage(FLASH_DAMAGE, from_pos)
+
+func _end_flash_dash() -> void:
+	flash_dashing = false
+	collision_mask = saved_mask
+	_spawn_flash_streak(flash_start, global_position)
+
+func _spawn_flash_streak(from_pos: Vector2, to_pos: Vector2) -> void:
+	var line := Line2D.new()
+	var offset := sprite.global_position - global_position
+	line.top_level = true
+	line.add_point(from_pos + offset)
+	line.add_point(to_pos + offset)
+	line.width = 10.0
+	line.default_color = Color(0.85, 0.35, 1.0, 0.9)
+	line.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	line.end_cap_mode = Line2D.LINE_CAP_ROUND
+	line.z_index = z_index - 1
+	get_parent().add_child(line)
+	var tween := line.create_tween().set_parallel(true)
+	tween.tween_property(line, "width", 0.0, 0.16)
+	tween.tween_property(line, "modulate:a", 0.0, 0.16)
+	tween.chain().tween_callback(line.queue_free)
 
 func _spawn_ghost() -> void:
 	var ghost := Sprite2D.new()
@@ -293,6 +370,8 @@ func _die() -> void:
 	if dead:
 		return
 	dead = true
+	if flash_dashing:
+		_end_flash_dash()
 	dash_time = 0.0
 	velocity = Vector2.ZERO
 	_set_hit(false)
