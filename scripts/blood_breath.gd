@@ -60,7 +60,7 @@ func set_active(on: bool) -> void:
 	tick_timer = 0.0
 
 func _physics_process(delta: float) -> void:
-	if not active:
+	if not active or not area.monitoring:
 		return
 	tick_timer -= delta
 	if tick_timer > 0.0:
