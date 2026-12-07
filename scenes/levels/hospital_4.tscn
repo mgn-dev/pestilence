@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" uid="uid://fs42naai28w0" path="res://scenes/player/player.tscn" id="4_lkgt0"]
 [ext_resource type="PackedScene" uid="uid://m7cy6p67ysm7" path="res://scenes/enemies/runner.tscn" id="5_6k5c1"]
 [ext_resource type="PackedScene" uid="uid://cfe244ai5gimu" path="res://scenes/enemies/brute.tscn" id="6_bj78l"]
+[ext_resource type="Script" uid="uid://tjlalo4odree" path="res://scripts/exit_zone.gd" id="7_dx20o"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_m3cy3"]
 texture = ExtResource("2_fgc50")
@@ -77,6 +78,9 @@ tile_size = Vector2i(32, 32)
 physics_layer_0/collision_layer = 1
 physics_layer_0/collision_mask = 0
 sources/0 = SubResource("TileSetAtlasSource_rcvyt")
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_n2qm2"]
+size = Vector2(64, 39.5)
 
 [node name="Node2D" type="Node2D" unique_id=249400663]
 
@@ -176,3 +180,11 @@ position = Vector2(1045, -498)
 
 [node name="brute4" parent="." unique_id=1304602706 instance=ExtResource("6_bj78l")]
 position = Vector2(1209, -497)
+
+[node name="ExitZone" type="Area2D" parent="." unique_id=1924023603]
+script = ExtResource("7_dx20o")
+next_scene = "uid://xv1l0u6dhlcm"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ExitZone" unique_id=333467]
+position = Vector2(1136, -727.25)
+shape = SubResource("RectangleShape2D_n2qm2")

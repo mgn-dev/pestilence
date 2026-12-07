@@ -6,6 +6,7 @@ signal corruption_changed(value, max_value)
 signal died
 
 const SPEED := 140.0
+const WALL_MASK := 1
 const ENEMY_MASK := 4
 const HIT_FRAMES := Vector2i(1, 3)
 const DAMAGE := {1: 10, 2: 15}
@@ -56,6 +57,12 @@ const CHARGE_HIT_OFFSET := 24.0
 const CHARGE_HIT_SIZE := Vector2(56.0, 92.0)
 const CHARGE_ARC_DEG := 150.0
 
+const T_CHARGE_TIME := 0.55
+const T_CHARGE_DAMAGE := 45
+const T_SLASH_SPEED := 540.0
+const T_SLASH_ARC_DEG := 165.0
+const T_SLASH_RADIUS := 44.0
+
 const TRANSFORM_BURST := 15.0
 const TRANSFORM_RATE := 4.0
 const HUMAN_DECAY := 6.0
@@ -74,6 +81,7 @@ var frames_dark: SpriteFrames
 var blood: Node2D
 var blood_acc := 0.0
 var breathing := false
+var charge_aura: Sprite2D
 
 var facing := "down"
 var attacking := false
@@ -101,6 +109,7 @@ var saved_mask := 0
 var charging := false
 var charge_time := 0.0
 var charged_attack := false
+var dark_charge := false
 var slash_spawned := false
 var lunge_time := 0.0
 var lunge_dir := Vector2.ZERO
@@ -116,6 +125,7 @@ func _ready() -> void:
 	hit_shape.disabled = true
 	hitbox.add_child(hit_shape)
 	add_child(hitbox)
+	_setup_charge_aura()
 	sprite.animation_finished.connect(_on_animation_finished)
 	sprite.frame_changed.connect(_on_frame_changed)
 	frames_human = sprite.sprite_frames
@@ -125,6 +135,32 @@ func _ready() -> void:
 	add_child(blood)
 	GameState.restore_to(self)
 
+func _setup_charge_aura() -> void:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 0.78, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 0.25, 0.25, 0.9),
+		Color(1.0, 0.08, 0.12, 0.55),
+		Color(0.8, 0.0, 0.05, 0.2),
+		Color(0.5, 0.0, 0.0, 0.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.width = 64
+	tex.height = 64
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	charge_aura = Sprite2D.new()
+	charge_aura.texture = tex
+	charge_aura.material = mat
+	charge_aura.position = Vector2(0.0, -10.0)
+	charge_aura.z_index = -1
+	charge_aura.visible = false
+	add_child(charge_aura)
+
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
@@ -133,13 +169,32 @@ func _physics_process(delta: float) -> void:
 	dash_cd = maxf(dash_cd - delta, 0.0)
 
 	var alpha := 0.4 if (invuln > 0.0 and int(invuln * 20.0) % 2 == 0) else 1.0
+	var req_charge := T_CHARGE_TIME if transformed else CHARGE_TIME
 	if flash_dashing:
+		charge_aura.visible = false
 		sprite.modulate = Color(1.8, 0.9, 2.5, 0.85)
 	elif charging and charge_time >= CHARGE_HOLD_DELAY:
-		var t := clampf((charge_time - CHARGE_HOLD_DELAY) / (CHARGE_TIME - CHARGE_HOLD_DELAY), 0.0, 1.0)
-		var pulse := 1.0 + sin(charge_time * 28.0) * 0.15 * t
-		sprite.modulate = Color(1.0 + 0.9 * t * pulse, 1.0 + 0.7 * t * pulse, 1.0 - 0.3 * t, alpha)
+		var t := clampf((charge_time - CHARGE_HOLD_DELAY) / (req_charge - CHARGE_HOLD_DELAY), 0.0, 1.0)
+		var full := charge_time >= req_charge
+		if transformed:
+			charge_aura.visible = true
+			var pulse := 1.0 + sin(charge_time * (36.0 if full else 18.0)) * (0.18 if full else 0.06)
+			var s := (1.25 if full else lerpf(0.55, 1.05, t)) * pulse
+			charge_aura.scale = Vector2(s, s)
+			charge_aura.modulate = Color(1.8, 0.15, 0.2, 0.85) if full else Color(1.3, 0.1, 0.15, 0.25 + 0.45 * t)
+			if full:
+				sprite.modulate = Color(2.1 * pulse, 0.65 * pulse, 0.7 * pulse, alpha)
+			else:
+				sprite.modulate = Color(1.0 + 0.75 * t, 1.0 - 0.3 * t, 1.0 - 0.3 * t, alpha)
+		else:
+			charge_aura.visible = false
+			if full:
+				var pulse := 1.0 + sin(charge_time * 36.0) * 0.25
+				sprite.modulate = Color(2.2 * pulse, 1.9 * pulse, 1.1 * pulse, alpha)
+			else:
+				sprite.modulate = Color(1.0 + 0.6 * t, 1.0 + 0.45 * t, 1.0 - 0.25 * t, alpha)
 	else:
+		charge_aura.visible = false
 		sprite.modulate = Color(1.0, 1.0, 1.0, alpha)
 
 	if stamina_delay > 0.0:
@@ -153,7 +208,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("dash"):
 		_try_dash(dir)
 	if Input.is_action_just_pressed("attack"):
-		if transformed or attacking:
+		if attacking:
 			_try_attack()
 		elif dash_time <= 0.0 and not charging:
 			charging = true
@@ -166,10 +221,10 @@ func _physics_process(delta: float) -> void:
 		if charge_time >= CHARGE_HOLD_DELAY and aim.length_squared() > 1.0:
 			_update_facing(aim)
 		if not Input.is_action_pressed("attack"):
-			var charged := charge_time >= CHARGE_TIME
+			var is_charged := charge_time >= req_charge
 			charging = false
 			charge_time = 0.0
-			if charged:
+			if is_charged:
 				_start_charged_attack(aim.normalized() if aim.length_squared() > 1.0 else FACING_VEC[facing])
 			else:
 				_try_attack()
@@ -215,7 +270,7 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector2.ZERO
 	else:
 		var slowing_charge := charging and charge_time >= CHARGE_HOLD_DELAY
-		var move_mult := T_SPEED_MULT if transformed else (CHARGE_SLOW if slowing_charge else (BLOOD_SLOW if breathing else 1.0))
+		var move_mult := (T_SPEED_MULT if transformed else 1.0) * (CHARGE_SLOW if slowing_charge else (BLOOD_SLOW if breathing else 1.0))
 		velocity = dir * SPEED * move_mult
 		if dir != Vector2.ZERO and not slowing_charge:
 			_update_facing(dir)
@@ -252,6 +307,7 @@ func _try_dash(dir: Vector2) -> void:
 	if attacking:
 		attacking = false
 		charged_attack = false
+		dark_charge = false
 		lunge_time = 0.0
 		combo_queued = false
 		_set_hit(false)
@@ -349,6 +405,7 @@ func _try_attack() -> void:
 
 func _start_step(step: int) -> void:
 	charged_attack = false
+	dark_charge = false
 	lunge_time = 0.0
 	attack_step = step
 	combo_queued = false
@@ -368,18 +425,23 @@ func _start_charged_attack(aim_dir: Vector2) -> void:
 		return
 	attacking = true
 	charged_attack = true
+	dark_charge = transformed
 	slash_spawned = false
 	combo_queued = false
 	hit_bodies.clear()
 	_set_hit(false)
 	lunge_dir = aim_dir
-	lunge_time = CHARGE_LUNGE_TIME
 	ghost_cd = 0.0
 	_update_facing(lunge_dir)
-	hitbox.rotation = lunge_dir.angle()
-	hitbox.position = lunge_dir * CHARGE_HIT_OFFSET
-	(hit_shape.shape as RectangleShape2D).size = CHARGE_HIT_SIZE
+	if dark_charge:
+		lunge_time = 0.0
+	else:
+		lunge_time = CHARGE_LUNGE_TIME
+		hitbox.rotation = lunge_dir.angle()
+		hitbox.position = lunge_dir * CHARGE_HIT_OFFSET
+		(hit_shape.shape as RectangleShape2D).size = CHARGE_HIT_SIZE
 	sprite.play("attack2_" + facing)
+	sprite.frame = 0
 
 func _spawn_charge_slash(angle: float) -> void:
 	var arc := Line2D.new()
@@ -405,12 +467,22 @@ func _spawn_charge_slash(angle: float) -> void:
 	tween.tween_property(arc, "modulate:a", 0.0, 0.18)
 	tween.chain().tween_callback(arc.queue_free)
 
+func _spawn_dark_slash_projectile(dir: Vector2) -> void:
+	var wave := SlashProjectile.new()
+	wave.position = position
+	wave.z_index = z_index + 1
+	wave.setup(dir, T_SLASH_SPEED, T_CHARGE_DAMAGE, T_SLASH_ARC_DEG, T_SLASH_RADIUS, ENEMY_MASK, WALL_MASK)
+	get_parent().add_child(wave)
+
 func _on_frame_changed() -> void:
 	var active := attacking and sprite.frame >= HIT_FRAMES.x and sprite.frame <= HIT_FRAMES.y
-	_set_hit(active)
+	_set_hit(active and not (charged_attack and dark_charge))
 	if active and charged_attack and not slash_spawned:
 		slash_spawned = true
-		_spawn_charge_slash(lunge_dir.angle())
+		if dark_charge:
+			_spawn_dark_slash_projectile(lunge_dir)
+		else:
+			_spawn_charge_slash(lunge_dir.angle())
 
 func _set_hit(on: bool) -> void:
 	hit_active = on
@@ -422,6 +494,7 @@ func _on_animation_finished() -> void:
 	if charged_attack:
 		attacking = false
 		charged_attack = false
+		dark_charge = false
 		lunge_time = 0.0
 		_set_hit(false)
 		return
@@ -500,7 +573,9 @@ func _die() -> void:
 	charging = false
 	charge_time = 0.0
 	charged_attack = false
+	dark_charge = false
 	lunge_time = 0.0
+	charge_aura.visible = false
 	if flash_dashing:
 		_end_flash_dash()
 	dash_time = 0.0
@@ -510,3 +585,133 @@ func _die() -> void:
 	await get_tree().create_timer(0.6).timeout
 	GameState.reset()
 	SceneTransition.change_scene(get_tree().current_scene.scene_file_path)
+
+
+class SlashProjectile extends Node2D:
+	var dir := Vector2.RIGHT
+	var speed := 540.0
+	var damage := 45
+	var arc_deg := 165.0
+	var radius := 44.0
+	var enemy_mask := 4
+	var wall_mask := 1
+	var life := 1.4
+	var impacted := false
+	var hit_bodies: Array = []
+	var glow_line: Line2D
+	var core_line: Line2D
+	var trail: CPUParticles2D
+
+	func setup(p_dir: Vector2, p_speed: float, p_damage: int, p_arc: float, p_radius: float, p_enemy_mask: int, p_wall_mask: int) -> void:
+		dir = p_dir.normalized()
+		speed = p_speed
+		damage = p_damage
+		arc_deg = p_arc
+		radius = p_radius
+		enemy_mask = p_enemy_mask
+		wall_mask = p_wall_mask
+
+	func _ready() -> void:
+		rotation = dir.angle()
+		var half := deg_to_rad(arc_deg * 0.5)
+		var steps := 18
+		var shift := Vector2(radius * 0.45, 0.0)
+		var pts := PackedVector2Array()
+		for i in range(steps + 1):
+			var a := lerpf(-half, half, float(i) / steps)
+			pts.append(Vector2.from_angle(a) * radius - shift)
+
+		var curve := Curve.new()
+		curve.add_point(Vector2(0.0, 0.05))
+		curve.add_point(Vector2(0.5, 1.0))
+		curve.add_point(Vector2(1.0, 0.05))
+
+		var add_mat := CanvasItemMaterial.new()
+		add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+
+		glow_line = Line2D.new()
+		glow_line.points = pts
+		glow_line.width = 22.0
+		glow_line.width_curve = curve
+		glow_line.default_color = Color(1.8, 0.12, 0.2, 0.85)
+		glow_line.material = add_mat
+		add_child(glow_line)
+
+		core_line = Line2D.new()
+		core_line.points = pts
+		core_line.width = 9.0
+		core_line.width_curve = curve
+		core_line.default_color = Color(1.0, 0.78, 0.82, 1.0)
+		add_child(core_line)
+
+		trail = CPUParticles2D.new()
+		trail.position = Vector2(radius * 0.25, 0.0)
+		trail.amount = 24
+		trail.lifetime = 0.22
+		trail.local_coords = false
+		trail.material = add_mat
+		trail.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		trail.emission_rect_extents = Vector2(6.0, radius * 0.85)
+		trail.direction = Vector2.LEFT
+		trail.spread = 22.0
+		trail.gravity = Vector2.ZERO
+		trail.initial_velocity_min = 35.0
+		trail.initial_velocity_max = 90.0
+		trail.scale_amount_min = 2.0
+		trail.scale_amount_max = 4.5
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
+		grad.colors = PackedColorArray([
+			Color(1.8, 0.2, 0.25, 0.9),
+			Color(1.2, 0.05, 0.1, 0.5),
+			Color(0.5, 0.0, 0.05, 0.0),
+		])
+		trail.color_ramp = grad
+		add_child(trail)
+
+	func _physics_process(delta: float) -> void:
+		if impacted:
+			return
+		life -= delta
+		var prev_pos := global_position
+		var next_pos := prev_pos + dir * speed * delta
+		var space := get_world_2d().direct_space_state
+
+		var ray := PhysicsRayQueryParameters2D.create(prev_pos, next_pos, wall_mask)
+		var wall_hit := space.intersect_ray(ray)
+		var end_pos: Vector2 = wall_hit["position"] if not wall_hit.is_empty() else next_pos
+
+		_sweep_enemies(space, prev_pos, end_pos)
+		global_position = end_pos
+
+		if not wall_hit.is_empty() or life <= 0.0:
+			_finish()
+
+	func _sweep_enemies(space: PhysicsDirectSpaceState2D, from_pos: Vector2, to_pos: Vector2) -> void:
+		var move_dist := from_pos.distance_to(to_pos)
+		var half_rad := deg_to_rad(arc_deg * 0.5)
+		var blade_width := radius * 2.0 * sin(minf(half_rad, PI * 0.5))
+		var shape := RectangleShape2D.new()
+		shape.size = Vector2(move_dist + 36.0, blade_width)
+		var query := PhysicsShapeQueryParameters2D.new()
+		query.shape = shape
+		query.transform = Transform2D(dir.angle(), (from_pos + to_pos) * 0.5 + dir * 6.0)
+		query.collision_mask = enemy_mask
+		query.collide_with_bodies = true
+		query.collide_with_areas = false
+		for hit in space.intersect_shape(query):
+			var body: Node = hit["collider"]
+			if body not in hit_bodies:
+				hit_bodies.append(body)
+				if body.has_method("take_damage"):
+					body.take_damage(damage, from_pos)
+
+	func _finish() -> void:
+		impacted = true
+		trail.emitting = false
+		var tween := create_tween().set_parallel(true)
+		tween.tween_property(glow_line, "modulate:a", 0.0, 0.12)
+		tween.tween_property(core_line, "modulate:a", 0.0, 0.1)
+		tween.tween_property(self, "scale", Vector2(1.18, 1.18), 0.12)
+		tween.chain().tween_interval(0.1)
+		tween.tween_callback(queue_free)
