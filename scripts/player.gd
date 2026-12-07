@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 signal health_changed(value, max_value)
+signal flasks_changed(count, max_count)
 signal stamina_changed(value, max_value)
 signal corruption_changed(value, max_value)
 signal died
@@ -26,6 +27,11 @@ const FACING_VEC := {
 const MAX_HP := 100
 const MAX_STAMINA := 100.0
 const MAX_CORRUPTION := 100.0
+const MAX_FLASKS := 3
+const FLASK_HEAL := 40
+const PICKUP_HEAL := 20
+const FLASK_COOLDOWN := 0.8
+
 const ATTACK_COST := 8.0
 const STAMINA_REGEN := 45.0
 const STAMINA_DELAY := 0.4
@@ -82,6 +88,9 @@ var blood: Node2D
 var blood_acc := 0.0
 var breathing := false
 var charge_aura: Sprite2D
+
+var flasks := 1
+var flask_cd := 0.0
 
 var facing := "down"
 var attacking := false
@@ -166,6 +175,7 @@ func _physics_process(delta: float) -> void:
 		return
 	invuln = maxf(invuln - delta, 0.0)
 	transform_cd = maxf(transform_cd - delta, 0.0)
+	flask_cd = maxf(flask_cd - delta, 0.0)
 	dash_cd = maxf(dash_cd - delta, 0.0)
 
 	var alpha := 0.4 if (invuln > 0.0 and int(invuln * 20.0) % 2 == 0) else 1.0
@@ -207,6 +217,8 @@ func _physics_process(delta: float) -> void:
 
 	if Input.is_action_just_pressed("dash"):
 		_try_dash(dir)
+	if Input.is_action_just_pressed("heal"):
+		use_flask()
 	if Input.is_action_just_pressed("attack"):
 		if attacking:
 			_try_attack()
@@ -585,6 +597,26 @@ func _die() -> void:
 	await get_tree().create_timer(0.6).timeout
 	GameState.reset()
 	SceneTransition.change_scene(get_tree().current_scene.scene_file_path)
+
+func use_flask() -> void:
+	if flasks <= 0 or hp >= MAX_HP or flask_cd > 0.0 or dead:
+		return
+	flasks -= 1
+	flask_cd = FLASK_COOLDOWN
+	_heal(FLASK_HEAL)
+	flasks_changed.emit(flasks, MAX_FLASKS)
+
+# --- pickup de vida ---
+func pickup_flask() -> void:
+	if flasks < MAX_FLASKS:
+		flasks += 1
+		flasks_changed.emit(flasks, MAX_FLASKS)
+	else:
+		_heal(PICKUP_HEAL)
+
+func _heal(amount: int) -> void:
+	hp = mini(hp + amount, MAX_HP)
+	health_changed.emit(hp, MAX_HP)
 
 
 class SlashProjectile extends Node2D:

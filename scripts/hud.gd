@@ -6,6 +6,7 @@ const STAMINA_RECT := Rect2(170, 123, 250, 26)
 
 var player: Node
 var hp_fill: ColorRect
+var flask_icons: Array[TextureRect] = []
 var stamina_fill: ColorRect
 var skull: TextureProgressBar
 var target := {"hp": 1.0, "stamina": 1.0, "corr": 0.0}
@@ -31,6 +32,15 @@ func _ready() -> void:
 	skull.value = 0.0
 	skull.position = ORIGIN
 	add_child(skull)
+	
+	var flask_tex: Texture2D = load("res://assets/sprites/items/flask.png")
+	for i in 3:
+		var icon := TextureRect.new()
+		icon.texture = flask_tex
+		icon.scale = Vector2(3, 3)
+		icon.position = ORIGIN + Vector2(176 + i * 54, 154)
+		add_child(icon)
+		flask_icons.append(icon)
 
 	_connect_player.call_deferred()
 
@@ -42,6 +52,10 @@ func _make_fill(rect: Rect2, color: Color) -> ColorRect:
 	add_child(fill)
 	return fill
 
+func _set_flasks(n: int) -> void:
+	for i in flask_icons.size():
+		flask_icons[i].modulate = Color.WHITE if i < n else Color(0.25, 0.25, 0.25, 0.6)
+
 func _connect_player() -> void:
 	player = get_tree().get_first_node_in_group("player")
 	if player == null:
@@ -49,6 +63,8 @@ func _connect_player() -> void:
 	player.health_changed.connect(func(v, m): target.hp = float(v) / m)
 	player.stamina_changed.connect(func(v, m): target.stamina = float(v) / m)
 	player.corruption_changed.connect(func(v, m): target.corr = float(v) / m)
+	player.flasks_changed.connect(func(n, _m): _set_flasks(n))
+	_set_flasks(player.flasks)
 	target.hp = float(player.hp) / player.MAX_HP
 	target.stamina = player.stamina / player.MAX_STAMINA
 	target.corr = player.corruption / player.MAX_CORRUPTION

@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 enum State { IDLE, CHASE, WINDUP, RECOVER, DEAD }
+const HEAL_PICKUP := preload("res://scripts/heal_pickup.gd")
 
 @export var speed := 70.0
 @export var max_hp := 90
@@ -86,6 +87,9 @@ func take_damage(amount: int, from: Vector2 = Vector2.ZERO) -> void:
 	hurt_time = 0.1
 	knockback = (global_position - from).normalized() * 220.0 * (1.0 - knockback_resist)
 	if hp <= 0:
+		HEAL_PICKUP.try_drop(self, 0.02)
+		state = State.DEAD
+		velocity = Vector2.ZERO
 		state = State.DEAD
 		velocity = Vector2.ZERO
 		modulate = Color.WHITE

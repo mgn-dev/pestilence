@@ -18,4 +18,4 @@ shape = SubResource("RectangleShape2D_2s28j")
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=679581453]
 sprite_frames = ExtResource("2_3jqg4")
 animation = &"idle_down"
-frame_progress = 0.3307721
+frame_progress = 0.6058435

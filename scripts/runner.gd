@@ -5,6 +5,7 @@ enum State { IDLE, CHASE, WINDUP, RECOVER, DEAD }
 const SIGHT_RANGE := 260.0
 const LOSE_RANGE := 520.0
 const KNOCKBACK := 220.0
+const HEAL_PICKUP := preload("res://scripts/heal_pickup.gd")
 
 @export var speed := 170.0
 @export var max_hp := 30
@@ -124,6 +125,7 @@ func take_damage(amount: int, from: Vector2 = Vector2.ZERO) -> void:
 		sprite.speed_scale = 1.0
 
 func _die() -> void:
+	HEAL_PICKUP.try_drop(self, 0.05)
 	state = State.DEAD
 	velocity = Vector2.ZERO
 	modulate = Color.WHITE

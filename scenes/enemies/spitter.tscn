@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://s6rlgcef3qow"]
+
+[ext_resource type="Script" uid="uid://bo0t03aq80xxx" path="res://scripts/spitter.gd" id="1_3c0ac"]
+[ext_resource type="SpriteFrames" uid="uid://dwtoib07or5en" path="res://assets/sprites/enemies/spitter_frames.tres" id="2_7g6ge"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_y4jpe"]
+size = Vector2(8, 19)
+
+[node name="spitter" type="CharacterBody2D" unique_id=252211887]
+script = ExtResource("1_3c0ac")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=308564537]
+position = Vector2(0, 1.5)
+shape = SubResource("RectangleShape2D_y4jpe")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=883772952]
+sprite_frames = ExtResource("2_7g6ge")
+animation = &"idle_down"
+frame_progress = 0.9286083
