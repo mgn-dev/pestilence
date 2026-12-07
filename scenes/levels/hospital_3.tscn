@@ -115,7 +115,7 @@ collision_mask = 1
 
 [node name="ExitZone" type="Area2D" parent="." unique_id=1160284458]
 script = ExtResource("6_28l85")
-next_scene = "uid://btdb837csld64"
+next_scene = "uid://xv1l0u6dhlcm"
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="ExitZone" unique_id=2059843056]
 position = Vector2(1353.5, 391.5)
