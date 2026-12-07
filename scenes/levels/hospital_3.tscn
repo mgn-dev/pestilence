@@ -96,25 +96,22 @@ tile_set = SubResource("TileSet_uvguu")
 
 [node name="Player" parent="." unique_id=1004107138 instance=ExtResource("4_4up68")]
 position = Vector2(334, -23)
-collision_mask = 5
-
-[node name="brute" parent="." unique_id=2068215863 instance=ExtResource("5_6wppn")]
-position = Vector2(1219, 33)
 
 [node name="runner3" parent="." unique_id=499530149 instance=ExtResource("5_c5olt")]
 position = Vector2(1105, 181)
-collision_layer = 4
 collision_mask = 7
 
 [node name="runner2" parent="." unique_id=1889366781 instance=ExtResource("5_c5olt")]
 position = Vector2(740, -15)
-collision_layer = 4
 collision_mask = 7
 
 [node name="runner" parent="." unique_id=695649973 instance=ExtResource("5_c5olt")]
 position = Vector2(527, 184)
-collision_layer = 4
 collision_mask = 7
+
+[node name="brute" parent="." unique_id=2068215863 instance=ExtResource("5_6wppn")]
+position = Vector2(1219, 33)
+collision_mask = 1
 
 [node name="ExitZone" type="Area2D" parent="." unique_id=1160284458]
 script = ExtResource("6_28l85")

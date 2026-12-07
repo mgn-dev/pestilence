@@ -6,7 +6,6 @@
 
 [node name="brute" unique_id=2068215863 instance=ExtResource("1_2jxms")]
 scale = Vector2(2, 2)
-collision_layer = 4
 script = ExtResource("2_ys3bf")
 speed = 70.0
 max_hp = 90
@@ -18,7 +17,10 @@ walk_anim_speed = 0.6
 knockback_resist = 1.0
 super_armor = true
 
-[node name="AnimatedSprite2D" parent="." index="0" unique_id=679581453]
+[node name="CollisionShape2D" parent="." index="0" unique_id=1482570005]
+position = Vector2(0, 0)
+
+[node name="AnimatedSprite2D" parent="." index="1" unique_id=679581453]
+position = Vector2(0, -4)
 sprite_frames = ExtResource("3_8ihdm")
-frame = 0
 frame_progress = 0.0

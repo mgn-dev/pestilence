@@ -19,7 +19,6 @@ texture_region_size = Vector2i(32, 32)
 [sub_resource type="TileSet" id="TileSet_c3ea2"]
 tile_size = Vector2i(32, 32)
 physics_layer_0/collision_layer = 1
-physics_layer_0/collision_mask = 0
 sources/0 = SubResource("TileSetAtlasSource_j4d2a")
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_u81e1"]
@@ -74,13 +73,13 @@ texture_region_size = Vector2i(32, 32)
 [sub_resource type="TileSet" id="TileSet_uvguu"]
 tile_size = Vector2i(32, 32)
 physics_layer_0/collision_layer = 1
-physics_layer_0/collision_mask = 0
 sources/0 = SubResource("TileSetAtlasSource_u81e1")
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_2s28j"]
 size = Vector2(128, 32)
 
 [node name="Main" type="Node2D" unique_id=1409422915]
+y_sort_enabled = true
 
 [node name="HUD" parent="." unique_id=744607533 instance=ExtResource("1_u81e1")]
 

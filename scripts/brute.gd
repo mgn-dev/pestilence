@@ -29,6 +29,8 @@ var facing := "down"
 
 func _ready() -> void:
 	motion_mode = MOTION_MODE_FLOATING
+	collision_layer = 4
+	collision_mask = 3
 	hp = max_hp
 	add_to_group("enemy")
 	sprite.play("idle_down")

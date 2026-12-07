@@ -15,6 +15,12 @@ const HIT_BOX := {
 	"down":  [Vector2(0, 17), Vector2(52, 26)],
 	"up":    [Vector2(0, -15), Vector2(52, 24)],
 }
+const FACING_VEC := {
+	"right": Vector2.RIGHT,
+	"left":  Vector2.LEFT,
+	"down":  Vector2.DOWN,
+	"up":    Vector2.UP,
+}
 
 const MAX_HP := 100
 const MAX_STAMINA := 100.0
@@ -26,6 +32,12 @@ const INVULN_TIME := 0.6
 const BLOOD_COST := 15.0
 const BLOOD_SLOW := 0.5
 const BLOOD_ANGLE := {"right": 0.0, "down": PI * 0.5, "left": PI, "up": -PI * 0.5}
+
+const DASH_SPEED := 380.0
+const DASH_TIME := 0.16
+const DASH_COOLDOWN := 0.45
+const DASH_COST := 20.0
+const GHOST_INTERVAL := 0.04
 
 const TRANSFORM_BURST := 15.0
 const TRANSFORM_RATE := 4.0
@@ -60,6 +72,11 @@ var transform_cd := 0.0
 var transformed := false
 var dead := false
 
+var dash_time := 0.0
+var dash_cd := 0.0
+var dash_dir := Vector2.ZERO
+var ghost_cd := 0.0
+
 func _ready() -> void:
 	add_to_group("player")
 	motion_mode = MOTION_MODE_FLOATING
@@ -85,6 +102,7 @@ func _physics_process(delta: float) -> void:
 		return
 	invuln = maxf(invuln - delta, 0.0)
 	transform_cd = maxf(transform_cd - delta, 0.0)
+	dash_cd = maxf(dash_cd - delta, 0.0)
 	sprite.modulate.a = 0.4 if (invuln > 0.0 and int(invuln * 20.0) % 2 == 0) else 1.0
 	if stamina_delay > 0.0:
 		stamina_delay -= delta
@@ -92,12 +110,16 @@ func _physics_process(delta: float) -> void:
 		_add_stamina(STAMINA_REGEN * delta)
 	_update_corruption(delta)
 
+	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+
+	if Input.is_action_just_pressed("dash"):
+		_try_dash(dir)
 	if Input.is_action_just_pressed("attack"):
 		_try_attack()
 	if Input.is_action_just_pressed("transform"):
 		_toggle_transform()
-	
-	breathing = Input.is_action_pressed("blood") and hp > 1 and not attacking
+
+	breathing = Input.is_action_pressed("blood") and hp > 1 and not attacking and dash_time <= 0.0
 	blood.set_active(breathing)
 	if breathing:
 		blood.rotation = BLOOD_ANGLE[facing]
@@ -109,16 +131,19 @@ func _physics_process(delta: float) -> void:
 			hp = maxi(hp - whole, 1)
 			health_changed.emit(hp, MAX_HP)
 
-	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	if attacking:
+	if dash_time > 0.0:
+		dash_time = maxf(dash_time - delta, 0.0)
+		velocity = dash_dir * DASH_SPEED * (T_SPEED_MULT if transformed else 1.0)
+		ghost_cd -= delta
+		if ghost_cd <= 0.0:
+			ghost_cd = GHOST_INTERVAL
+			_spawn_ghost()
+	elif attacking:
 		velocity = Vector2.ZERO
 	else:
 		velocity = dir * SPEED * (T_SPEED_MULT if transformed else 1.0) * (BLOOD_SLOW if breathing else 1.0)
 		if dir != Vector2.ZERO:
-			if absf(dir.x) >= absf(dir.y):
-				facing = "right" if dir.x > 0.0 else "left"
-			else:
-				facing = "down" if dir.y > 0.0 else "up"
+			_update_facing(dir)
 		var anim := ("run_" if dir != Vector2.ZERO else "idle_") + facing
 		if sprite.animation != anim:
 			sprite.play(anim)
@@ -131,8 +156,48 @@ func _physics_process(delta: float) -> void:
 				if body.has_method("take_damage"):
 					body.take_damage(DAMAGE[attack_step], global_position)
 
+func _update_facing(v: Vector2) -> void:
+	if absf(v.x) >= absf(v.y):
+		facing = "right" if v.x > 0.0 else "left"
+	else:
+		facing = "down" if v.y > 0.0 else "up"
+
+# --- dash ---
+func _try_dash(dir: Vector2) -> void:
+	if dash_time > 0.0 or dash_cd > 0.0 or not _spend_stamina(DASH_COST):
+		return
+	if attacking:
+		attacking = false
+		combo_queued = false
+		_set_hit(false)
+	if dir != Vector2.ZERO:
+		dash_dir = dir.normalized()
+		_update_facing(dash_dir)
+	else:
+		dash_dir = FACING_VEC[facing]
+	dash_time = DASH_TIME
+	dash_cd = DASH_COOLDOWN
+	ghost_cd = 0.0
+	sprite.play("run_" + facing)
+
+func _spawn_ghost() -> void:
+	var ghost := Sprite2D.new()
+	ghost.texture = sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
+	ghost.global_position = sprite.global_position
+	ghost.offset = sprite.offset
+	ghost.scale = sprite.global_scale
+	ghost.flip_h = sprite.flip_h
+	ghost.z_index = z_index - 1
+	ghost.modulate = Color(0.6, 0.2, 0.8, 0.5) if transformed else Color(1.0, 1.0, 1.0, 0.5)
+	get_parent().add_child(ghost)
+	var tween := ghost.create_tween()
+	tween.tween_property(ghost, "modulate:a", 0.0, 0.2)
+	tween.tween_callback(ghost.queue_free)
+
 # --- ataque ---
 func _try_attack() -> void:
+	if dash_time > 0.0:
+		return
 	if attacking:
 		if attack_step == 1 or transformed:
 			combo_queued = true
@@ -171,12 +236,12 @@ func _add_stamina(amount: float) -> void:
 	stamina = clampf(stamina + amount, 0.0, MAX_STAMINA)
 	stamina_changed.emit(stamina, MAX_STAMINA)
 
-func _spend_stamina() -> bool:
+func _spend_stamina(cost: float = ATTACK_COST) -> bool:
 	if transformed:
 		return true
-	if stamina < ATTACK_COST:
+	if stamina < cost:
 		return false
-	_add_stamina(-ATTACK_COST)
+	_add_stamina(-cost)
 	stamina_delay = STAMINA_DELAY
 	return true
 
@@ -214,7 +279,7 @@ func set_transformed(on: bool) -> void:
 
 # --- dano e morte ---
 func take_damage(amount: int, _from: Vector2 = Vector2.ZERO) -> void:
-	if dead or invuln > 0.0:
+	if dead or invuln > 0.0 or dash_time > 0.0:
 		return
 	if transformed:
 		amount = int(ceil(amount * T_DAMAGE_TAKEN))
@@ -228,6 +293,7 @@ func _die() -> void:
 	if dead:
 		return
 	dead = true
+	dash_time = 0.0
 	velocity = Vector2.ZERO
 	_set_hit(false)
 	died.emit()

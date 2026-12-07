@@ -82,6 +82,7 @@ sources/0 = SubResource("TileSetAtlasSource_u81e1")
 size = Vector2(128, 32)
 
 [node name="Main" type="Node2D" unique_id=1409422915]
+y_sort_enabled = true
 
 [node name="HUD" parent="." unique_id=744607533 instance=ExtResource("1_cul1k")]
 
@@ -95,21 +96,17 @@ tile_set = SubResource("TileSet_uvguu")
 
 [node name="Player" parent="." unique_id=1004107138 instance=ExtResource("3_cul1k")]
 position = Vector2(338, 290)
-collision_mask = 5
 
 [node name="runner3" parent="." unique_id=2068215863 instance=ExtResource("4_bvygr")]
 position = Vector2(1099, 152)
-collision_layer = 4
 collision_mask = 7
 
 [node name="runner2" parent="." unique_id=1889366781 instance=ExtResource("4_bvygr")]
 position = Vector2(689, 139)
-collision_layer = 4
 collision_mask = 7
 
 [node name="runner" parent="." unique_id=695649973 instance=ExtResource("4_bvygr")]
 position = Vector2(329, -21)
-collision_layer = 4
 collision_mask = 7
 
 [node name="ExitZone" type="Area2D" parent="." unique_id=1160284458]

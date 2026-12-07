@@ -4,16 +4,18 @@
 [ext_resource type="SpriteFrames" uid="uid://do2dlva2ewvq" path="res://assets/sprites/enemies/runner_frames.tres" id="2_3jqg4"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_2s28j"]
-size = Vector2(20, 28)
+size = Vector2(8, 19)
 
 [node name="runner" type="CharacterBody2D" unique_id=2068215863]
+collision_layer = 4
+collision_mask = 2
 script = ExtResource("1_kl5aw")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1482570005]
+position = Vector2(0, 1.5)
+shape = SubResource("RectangleShape2D_2s28j")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=679581453]
 sprite_frames = ExtResource("2_3jqg4")
-animation = &"death_down"
-frame = 6
-frame_progress = 1.0
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1482570005]
-shape = SubResource("RectangleShape2D_2s28j")
+animation = &"idle_down"
+frame_progress = 0.3307721
