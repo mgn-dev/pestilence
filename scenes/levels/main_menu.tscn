@@ -1,0 +1,9 @@
+[gd_scene format=3 uid="uid://bguss5vmbxo8a"]
+
+[ext_resource type="Script" uid="uid://bksrmofieb86j" path="res://scripts/main_menu.gd" id="1_fsby3"]
+
+[node name="Menu" type="Control" unique_id=792015953]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_fsby3")
+first_scene = "uid://dplwrc8ykcq4n"

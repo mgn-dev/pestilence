@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://cfe244ai5gimu"]
+
+[ext_resource type="PackedScene" uid="uid://m7cy6p67ysm7" path="res://scenes/enemies/runner.tscn" id="1_2jxms"]
+[ext_resource type="Script" uid="uid://c316ocxij8j2c" path="res://scripts/brute.gd" id="2_ys3bf"]
+[ext_resource type="SpriteFrames" uid="uid://visgkov0bedt" path="res://assets/sprites/enemies/brute_frames.tres" id="3_8ihdm"]
+
+[node name="brute" unique_id=2068215863 instance=ExtResource("1_2jxms")]
+scale = Vector2(2, 2)
+script = ExtResource("2_ys3bf")
+speed = 70.0
+max_hp = 90
+damage = 25
+windup_time = 0.6
+recover_time = 1.1
+hit_range = 52.0
+walk_anim_speed = 0.6
+knockback_resist = 1.0
+super_armor = true
+
+[node name="CollisionShape2D" parent="." index="0" unique_id=1482570005]
+position = Vector2(0, 0)
+
+[node name="AnimatedSprite2D" parent="." index="1" unique_id=679581453]
+position = Vector2(0, -4)
+sprite_frames = ExtResource("3_8ihdm")
+frame_progress = 0.0

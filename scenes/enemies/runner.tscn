@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://m7cy6p67ysm7"]
+
+[ext_resource type="Script" uid="uid://dypk8tx8dejtf" path="res://scripts/runner.gd" id="1_kl5aw"]
+[ext_resource type="SpriteFrames" uid="uid://do2dlva2ewvq" path="res://assets/sprites/enemies/runner_frames.tres" id="2_3jqg4"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_2s28j"]
+size = Vector2(8, 19)
+
+[node name="runner" type="CharacterBody2D" unique_id=2068215863]
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("1_kl5aw")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1482570005]
+position = Vector2(0, 1.5)
+shape = SubResource("RectangleShape2D_2s28j")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=679581453]
+sprite_frames = ExtResource("2_3jqg4")
+animation = &"idle_down"
+frame_progress = 0.6058435
