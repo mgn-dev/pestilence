@@ -23,6 +23,7 @@ const FACING_VEC := {
 	"down":  Vector2.DOWN,
 	"up":    Vector2.UP,
 }
+const SPIN_DIRS := ["right", "down", "left", "up"]
 
 const MAX_HP := 100
 const MAX_STAMINA := 100.0
@@ -56,12 +57,13 @@ const CHARGE_TIME := 0.75
 const CHARGE_HOLD_DELAY := 0.16
 const CHARGE_SLOW := 0.35
 const CHARGE_COST := 25.0
-const CHARGE_DAMAGE := 35
-const CHARGE_LUNGE_SPEED := 380.0
-const CHARGE_LUNGE_TIME := 0.11
-const CHARGE_HIT_OFFSET := 24.0
-const CHARGE_HIT_SIZE := Vector2(56.0, 92.0)
-const CHARGE_ARC_DEG := 150.0
+
+const SPIN_DURATION := 0.26
+const SPIN_SPEED := 420.0
+const SPIN_RADIUS := 44.0
+const SPIN_HIT_DAMAGE := 24
+const SPIN_HITS := 2
+const SPIN_ROTATIONS := 2.0
 
 const T_CHARGE_TIME := 0.55
 const T_CHARGE_DAMAGE := 45
@@ -123,8 +125,15 @@ var charge_time := 0.0
 var charged_attack := false
 var dark_charge := false
 var slash_spawned := false
-var lunge_time := 0.0
 var lunge_dir := Vector2.ZERO
+
+var spinning := false
+var spin_time := 0.0
+var spin_hit_index := 0
+var spin_hit_bodies: Array = []
+var spin_saved_mask := 0
+var spin_shape: CircleShape2D
+var spin_visual: Node2D
 
 func _ready() -> void:
 	add_to_group("player")
@@ -138,6 +147,7 @@ func _ready() -> void:
 	hitbox.add_child(hit_shape)
 	add_child(hitbox)
 	_setup_charge_aura()
+	_setup_spin()
 	sprite.animation_finished.connect(_on_animation_finished)
 	sprite.frame_changed.connect(_on_frame_changed)
 	frames_human = sprite.sprite_frames
@@ -173,6 +183,50 @@ func _setup_charge_aura() -> void:
 	charge_aura.visible = false
 	add_child(charge_aura)
 
+func _setup_spin() -> void:
+	spin_shape = CircleShape2D.new()
+	spin_shape.radius = SPIN_RADIUS
+
+	spin_visual = Node2D.new()
+	spin_visual.z_index = 1
+	spin_visual.visible = false
+	add_child(spin_visual)
+
+	var add_mat := CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.05))
+	curve.add_point(Vector2(0.75, 1.0))
+	curve.add_point(Vector2(1.0, 0.2))
+
+	var radius := SPIN_RADIUS * 0.88
+	var steps := 14
+	for offset_angle in [0.0, PI]:
+		var pts := PackedVector2Array()
+		for i in range(steps + 1):
+			var a: float = offset_angle + lerpf(-1.25, 0.35, float(i) / steps)
+			pts.append(Vector2.from_angle(a) * radius)
+
+		var glow := Line2D.new()
+		glow.points = pts
+		glow.width = 16.0
+		glow.width_curve = curve
+		glow.default_color = Color(1.4, 0.85, 0.25, 0.75)
+		glow.material = add_mat
+		glow.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		glow.end_cap_mode = Line2D.LINE_CAP_ROUND
+		spin_visual.add_child(glow)
+
+		var core := Line2D.new()
+		core.points = pts
+		core.width = 6.0
+		core.width_curve = curve
+		core.default_color = Color(1.0, 0.96, 0.78, 0.98)
+		core.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		core.end_cap_mode = Line2D.LINE_CAP_ROUND
+		spin_visual.add_child(core)
+
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
@@ -186,6 +240,9 @@ func _physics_process(delta: float) -> void:
 	if flash_dashing:
 		charge_aura.visible = false
 		sprite.modulate = Color(1.8, 0.9, 2.5, 0.85)
+	elif spinning:
+		charge_aura.visible = false
+		sprite.modulate = Color(1.45, 1.3, 0.9, alpha)
 	elif charging and charge_time >= CHARGE_HOLD_DELAY:
 		var t := clampf((charge_time - CHARGE_HOLD_DELAY) / (req_charge - CHARGE_HOLD_DELAY), 0.0, 1.0)
 		var full := charge_time >= req_charge
@@ -272,16 +329,30 @@ func _physics_process(delta: float) -> void:
 			if ghost_cd <= 0.0:
 				ghost_cd = GHOST_INTERVAL
 				_spawn_ghost()
+	elif spinning:
+		var step := minf(spin_time, delta)
+		spin_time = maxf(spin_time - delta, 0.0)
+		var progress := 1.0 - (spin_time / SPIN_DURATION)
+		var ease_mult := lerpf(1.25, 0.2, progress * progress)
+		velocity = lunge_dir * SPIN_SPEED * ease_mult * (step / delta)
+
+		spin_visual.rotation += (TAU * SPIN_ROTATIONS / SPIN_DURATION) * step
+		var s := lerpf(0.9, 1.08, sin(progress * PI))
+		spin_visual.scale = Vector2(s, s)
+		spin_visual.modulate.a = clampf((1.0 - progress) * 4.0, 0.0, 1.0)
+
+		var dir_idx := posmod(int(round(spin_visual.rotation / (PI * 0.5))), 4)
+		var spin_anim: String = "attack2_" + SPIN_DIRS[dir_idx]
+		if sprite.animation != spin_anim:
+			sprite.play(spin_anim)
+			sprite.frame = HIT_FRAMES.x
+
+		ghost_cd -= delta
+		if ghost_cd <= 0.0:
+			ghost_cd = GHOST_INTERVAL
+			_spawn_ghost()
 	elif attacking:
-		if lunge_time > 0.0:
-			var step := minf(lunge_time, delta)
-			lunge_time = maxf(lunge_time - delta, 0.0)
-			velocity = lunge_dir * CHARGE_LUNGE_SPEED * (step / delta)
-			ghost_cd -= delta
-			if ghost_cd <= 0.0:
-				ghost_cd = GHOST_INTERVAL
-				_spawn_ghost()
-		elif transformed:
+		if transformed:
 			velocity = dir * SPEED * T_SPEED_MULT * T_ATTACK_MOVE_MULT
 		else:
 			velocity = Vector2.ZERO
@@ -301,8 +372,18 @@ func _physics_process(delta: float) -> void:
 		if dash_time <= 0.0:
 			_end_flash_dash()
 
+	if spinning:
+		var progress := 1.0 - (spin_time / SPIN_DURATION)
+		var current_tick := mini(int(progress * SPIN_HITS), SPIN_HITS - 1)
+		if current_tick != spin_hit_index:
+			spin_hit_index = current_tick
+			spin_hit_bodies.clear()
+		_check_spin_hits()
+		if spin_time <= 0.0:
+			_end_spin()
+
 	if hit_active:
-		var dmg: int = CHARGE_DAMAGE if charged_attack else DAMAGE[attack_step]
+		var dmg: int = DAMAGE[attack_step]
 		for body in hitbox.get_overlapping_bodies():
 			if body not in hit_bodies:
 				hit_bodies.append(body)
@@ -321,11 +402,12 @@ func _try_dash(dir: Vector2) -> void:
 		return
 	charging = false
 	charge_time = 0.0
+	if spinning:
+		_end_spin()
 	if attacking:
 		attacking = false
 		charged_attack = false
 		dark_charge = false
-		lunge_time = 0.0
 		combo_queued = false
 		_set_hit(false)
 	if dir != Vector2.ZERO:
@@ -411,7 +493,7 @@ func _spawn_ghost() -> void:
 
 # --- ataque ---
 func _try_attack() -> void:
-	if dash_time > 0.0:
+	if dash_time > 0.0 or spinning:
 		return
 	if attacking:
 		if not charged_attack and (attack_step == 1 or transformed):
@@ -423,7 +505,6 @@ func _try_attack() -> void:
 func _start_step(step: int) -> void:
 	charged_attack = false
 	dark_charge = false
-	lunge_time = 0.0
 	attack_step = step
 	combo_queued = false
 	hit_bodies.clear()
@@ -451,38 +532,48 @@ func _start_charged_attack(aim_dir: Vector2) -> void:
 	ghost_cd = 0.0
 	_update_facing(lunge_dir)
 	if dark_charge:
-		lunge_time = 0.0
+		sprite.play("attack2_" + facing)
+		sprite.frame = 0
 	else:
-		lunge_time = CHARGE_LUNGE_TIME
-		hitbox.rotation = lunge_dir.angle()
-		hitbox.position = lunge_dir * CHARGE_HIT_OFFSET
-		(hit_shape.shape as RectangleShape2D).size = CHARGE_HIT_SIZE
-	sprite.play("attack2_" + facing)
-	sprite.frame = 0
+		_start_spin()
 
-func _spawn_charge_slash(angle: float) -> void:
-	var arc := Line2D.new()
-	arc.top_level = true
-	arc.global_position = global_position
-	arc.width = 14.0
-	arc.default_color = Color(1.0, 0.93, 0.65, 0.95)
-	arc.z_index = z_index + 1
-	var curve := Curve.new()
-	curve.add_point(Vector2(0.0, 0.1))
-	curve.add_point(Vector2(0.5, 1.0))
-	curve.add_point(Vector2(1.0, 0.1))
-	arc.width_curve = curve
-	var half := deg_to_rad(CHARGE_ARC_DEG * 0.5)
-	var steps := 14
-	var radius := 38.0
-	for i in range(steps + 1):
-		var a := lerpf(angle - half, angle + half, float(i) / steps)
-		arc.add_point(Vector2.from_angle(a) * radius)
-	get_parent().add_child(arc)
-	var tween := arc.create_tween().set_parallel(true)
-	tween.tween_property(arc, "scale", Vector2(1.22, 1.22), 0.18)
-	tween.tween_property(arc, "modulate:a", 0.0, 0.18)
-	tween.chain().tween_callback(arc.queue_free)
+func _start_spin() -> void:
+	spinning = true
+	spin_time = SPIN_DURATION
+	spin_hit_index = 0
+	spin_hit_bodies.clear()
+	spin_saved_mask = collision_mask
+	collision_mask &= ~ENEMY_MASK
+	spin_visual.visible = true
+	spin_visual.rotation = lunge_dir.angle()
+	spin_visual.scale = Vector2(0.9, 0.9)
+	spin_visual.modulate.a = 1.0
+	sprite.play("attack2_" + facing)
+	sprite.frame = HIT_FRAMES.x
+	_check_spin_hits()
+
+func _check_spin_hits() -> void:
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = spin_shape
+	query.transform = Transform2D(0.0, global_position)
+	query.collision_mask = ENEMY_MASK
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	for hit in get_world_2d().direct_space_state.intersect_shape(query):
+		var body: Node = hit["collider"]
+		if body not in spin_hit_bodies:
+			spin_hit_bodies.append(body)
+			if body.has_method("take_damage"):
+				body.take_damage(SPIN_HIT_DAMAGE, global_position)
+
+func _end_spin() -> void:
+	spinning = false
+	spin_time = 0.0
+	attacking = false
+	charged_attack = false
+	collision_mask = spin_saved_mask
+	spin_visual.visible = false
+	_update_facing(lunge_dir)
 
 func _spawn_dark_slash_projectile(dir: Vector2) -> void:
 	var wave := SlashProjectile.new()
@@ -492,27 +583,25 @@ func _spawn_dark_slash_projectile(dir: Vector2) -> void:
 	get_parent().add_child(wave)
 
 func _on_frame_changed() -> void:
+	if spinning:
+		return
 	var active := attacking and sprite.frame >= HIT_FRAMES.x and sprite.frame <= HIT_FRAMES.y
 	_set_hit(active and not (charged_attack and dark_charge))
-	if active and charged_attack and not slash_spawned:
+	if active and charged_attack and dark_charge and not slash_spawned:
 		slash_spawned = true
-		if dark_charge:
-			_spawn_dark_slash_projectile(lunge_dir)
-		else:
-			_spawn_charge_slash(lunge_dir.angle())
+		_spawn_dark_slash_projectile(lunge_dir)
 
 func _set_hit(on: bool) -> void:
 	hit_active = on
 	hit_shape.set_deferred("disabled", not on)
 
 func _on_animation_finished() -> void:
-	if not attacking:
+	if not attacking or spinning:
 		return
 	if charged_attack:
 		attacking = false
 		charged_attack = false
 		dark_charge = false
-		lunge_time = 0.0
 		_set_hit(false)
 		return
 	if combo_queued and (attack_step == 1 or transformed) and _spend_stamina():
@@ -553,6 +642,8 @@ func _toggle_transform() -> void:
 		return
 	charging = false
 	charge_time = 0.0
+	if spinning:
+		_end_spin()
 	transform_cd = TRANSFORM_COOLDOWN
 	set_transformed(not transformed)
 	if transformed:
@@ -589,9 +680,10 @@ func _die() -> void:
 	dead = true
 	charging = false
 	charge_time = 0.0
+	if spinning:
+		_end_spin()
 	charged_attack = false
 	dark_charge = false
-	lunge_time = 0.0
 	breathing = false
 	blood.set_active(false)
 	charge_aura.visible = false
