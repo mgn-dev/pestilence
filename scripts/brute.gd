@@ -88,7 +88,7 @@ func take_damage(amount: int, from: Vector2 = Vector2.ZERO) -> void:
 	hurt_time = 0.1
 	knockback = (global_position - from).normalized() * 220.0 * (1.0 - knockback_resist)
 	if hp <= 0:
-		HEAL_PICKUP.try_drop(self, 0.02)
+		HEAL_PICKUP.try_drop(self, 0.1)
 		state = State.DEAD
 		velocity = Vector2.ZERO
 		state = State.DEAD

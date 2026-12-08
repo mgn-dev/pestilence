@@ -76,6 +76,9 @@ const TRANSFORM_COOLDOWN := 1.0
 const T_SPEED_MULT := 1.5
 const T_DAMAGE_TAKEN := 0.5
 const T_ATTACK_SPEED := 2.5
+const T_ATTACK_MOVE_MULT := 1.0
+
+const GAME_OVER := preload("res://scripts/game_over.gd")
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 
@@ -278,6 +281,8 @@ func _physics_process(delta: float) -> void:
 			if ghost_cd <= 0.0:
 				ghost_cd = GHOST_INTERVAL
 				_spawn_ghost()
+		elif transformed:
+			velocity = dir * SPEED * T_SPEED_MULT * T_ATTACK_MOVE_MULT
 		else:
 			velocity = Vector2.ZERO
 	else:
@@ -587,6 +592,8 @@ func _die() -> void:
 	charged_attack = false
 	dark_charge = false
 	lunge_time = 0.0
+	breathing = false
+	blood.set_active(false)
 	charge_aura.visible = false
 	if flash_dashing:
 		_end_flash_dash()
@@ -594,9 +601,8 @@ func _die() -> void:
 	velocity = Vector2.ZERO
 	_set_hit(false)
 	died.emit()
-	await get_tree().create_timer(0.6).timeout
-	GameState.reset()
-	SceneTransition.change_scene(get_tree().current_scene.scene_file_path)
+	await get_tree().create_timer(0.5).timeout
+	get_tree().current_scene.add_child(GAME_OVER.new())
 
 func use_flask() -> void:
 	if flasks <= 0 or hp >= MAX_HP or flask_cd > 0.0 or dead:

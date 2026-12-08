@@ -81,6 +81,9 @@ sources/0 = SubResource("TileSetAtlasSource_u81e1")
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_2s28j"]
 size = Vector2(128, 32)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_c3ea2"]
+size = Vector2(131, 20)
+
 [node name="Main" type="Node2D" unique_id=1409422915]
 y_sort_enabled = true
 
@@ -116,3 +119,10 @@ next_scene = "uid://bma45snrhqlwp"
 [node name="CollisionShape2D" type="CollisionShape2D" parent="ExitZone" unique_id=2059843056]
 position = Vector2(1168, -16)
 shape = SubResource("RectangleShape2D_2s28j")
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=1718459241]
+position = Vector2(282, 328)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=1370000092]
+position = Vector2(55.5, 0)
+shape = SubResource("RectangleShape2D_c3ea2")

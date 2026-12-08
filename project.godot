@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="pestilence"
-run/main_scene="uid://dplwrc8ykcq4n"
+run/main_scene="uid://bguss5vmbxo8a"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 

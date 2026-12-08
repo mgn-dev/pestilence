@@ -165,7 +165,7 @@ func take_damage(amount: int, from: Vector2 = Vector2.ZERO) -> void:
 		sprite.position.y = 1.0
 
 func _die() -> void:
-	HEAL_PICKUP.try_drop(self, 0.02)
+	HEAL_PICKUP.try_drop(self, 0.05)
 	state = State.DEAD
 	velocity = Vector2.ZERO
 	modulate = Color.WHITE

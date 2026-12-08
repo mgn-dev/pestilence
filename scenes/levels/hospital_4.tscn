@@ -82,6 +82,9 @@ sources/0 = SubResource("TileSetAtlasSource_rcvyt")
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_n2qm2"]
 size = Vector2(64, 39.5)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_fgc50"]
+size = Vector2(27, 82)
+
 [node name="Node2D" type="Node2D" unique_id=249400663]
 
 [node name="HUD" parent="." unique_id=744607533 instance=ExtResource("1_n2qm2")]
@@ -183,8 +186,15 @@ position = Vector2(1209, -497)
 
 [node name="ExitZone" type="Area2D" parent="." unique_id=1924023603]
 script = ExtResource("7_dx20o")
-next_scene = "uid://xv1l0u6dhlcm"
+next_scene = "uid://bp68qm2gtcat3"
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="ExitZone" unique_id=333467]
 position = Vector2(1136, -727.25)
 shape = SubResource("RectangleShape2D_n2qm2")
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=1428521630]
+position = Vector2(207, -41)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=697612493]
+position = Vector2(76.5, 17)
+shape = SubResource("RectangleShape2D_fgc50")

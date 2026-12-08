@@ -83,6 +83,9 @@ sources/0 = SubResource("TileSetAtlasSource_u81e1")
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_2s28j"]
 size = Vector2(41, 79)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_vnwwc"]
+size = Vector2(131, 20)
+
 [node name="Main" type="Node2D" unique_id=1409422915]
 
 [node name="HUD" parent="." unique_id=744607533 instance=ExtResource("1_0x4ax")]
@@ -133,3 +136,10 @@ position = Vector2(976, 61)
 
 [node name="spitter4" parent="." unique_id=291252134 instance=ExtResource("8_vnwwc")]
 position = Vector2(1203, 388)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=127985179]
+position = Vector2(281, 35)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=370494931]
+position = Vector2(55.5, 0)
+shape = SubResource("RectangleShape2D_vnwwc")
