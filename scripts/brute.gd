@@ -15,6 +15,7 @@ const HEAL_PICKUP := preload("res://scripts/heal_pickup.gd")
 @export var super_armor := true
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
+@export var always_chase := false
 var hp := 0
 var state := State.IDLE
 var target: Node2D
@@ -38,7 +39,7 @@ func _play(base: String, spd := 1.0) -> void:
 
 func _physics_process(delta: float) -> void:
 	if state == State.DEAD: return
-	if not target: target = get_tree().get_first_node_in_group("player")
+	if not is_instance_valid(target): target = get_tree().get_first_node_in_group("player")
 	if not target: return
 
 	knockback = knockback.move_toward(Vector2.ZERO, 900.0 * delta)
@@ -52,8 +53,8 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.IDLE:
 			_play("idle")
-			if dist <= 260.0 and get_world_2d().direct_space_state.intersect_ray(
-					PhysicsRayQueryParameters2D.create(global_position, target.global_position, 1)).is_empty():
+			if always_chase or (dist <= 260.0 and get_world_2d().direct_space_state.intersect_ray(
+					PhysicsRayQueryParameters2D.create(global_position, target.global_position, 1)).is_empty()):
 				state = State.CHASE
 		State.CHASE:
 			facing = ("right" if to.x > 0 else "left") if absf(to.x) >= absf(to.y) else ("down" if to.y > 0 else "up")
@@ -63,7 +64,7 @@ func _physics_process(delta: float) -> void:
 				state = State.WINDUP
 				timer = windup_time
 				_play("attack", 0.35 / windup_time)
-			elif dist > 520.0:
+			elif not always_chase and dist > 520.0:
 				state = State.IDLE
 		State.WINDUP:
 			if timer <= 0.0:

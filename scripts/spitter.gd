@@ -20,6 +20,7 @@ const KNOCKBACK := 200.0
 const HEAL_PICKUP := preload("res://scripts/heal_pickup.gd")
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
+@export var always_chase := false
 var hp := MAX_HP
 var state := State.IDLE
 var target: Node2D
@@ -69,7 +70,7 @@ func _pick_hop_dir(away: Vector2) -> Vector2:
 func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
-	if target == null:
+	if not is_instance_valid(target):
 		target = get_tree().get_first_node_in_group("player")
 		if target == null:
 			return
@@ -85,12 +86,12 @@ func _physics_process(delta: float) -> void:
 		State.IDLE:
 			velocity = Vector2.ZERO
 			_play("idle")
-			if _can_see_target():
+			if always_chase or _can_see_target():
 				state = State.KITE
 		State.KITE:
 			_face(to_target)
 			velocity = Vector2.ZERO
-			if dist > LOSE_RANGE:
+			if not always_chase and dist > LOSE_RANGE:
 				state = State.IDLE
 			elif dist < TOO_CLOSE:
 				_play("idle")
@@ -100,12 +101,13 @@ func _physics_process(delta: float) -> void:
 						state = State.HOP
 						timer = HOP_TIME
 			else:
-				if dist > SHOOT_RANGE:
+				var has_los := _clear_line(target.global_position)
+				if dist > SHOOT_RANGE or (always_chase and not has_los):
 					velocity = to_target.normalized() * APPROACH_SPEED
 					_play("walk")
 				else:
 					_play("idle")
-				if shoot_cd <= 0.0 and dist <= SHOOT_RANGE and _clear_line(target.global_position):
+				if shoot_cd <= 0.0 and dist <= SHOOT_RANGE and has_los:
 					state = State.SPIT
 					timer = SPIT_TIME
 					fired = false

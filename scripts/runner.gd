@@ -18,7 +18,7 @@ const HEAL_PICKUP := preload("res://scripts/heal_pickup.gd")
 @export var super_armor := false
 
 @onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
-
+@export var always_chase := false
 var hp := 0
 var state := State.IDLE
 var target: Node2D
@@ -53,7 +53,7 @@ func _play(base: String) -> void:
 func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
-	if target == null:
+	if not is_instance_valid(target):
 		target = get_tree().get_first_node_in_group("player")
 		if target == null:
 			return
@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 		State.IDLE:
 			velocity = Vector2.ZERO
 			_play("idle")
-			if _can_see_target():
+			if always_chase or _can_see_target():
 				state = State.CHASE
 		State.CHASE:
 			_face(to_target)
@@ -76,9 +76,9 @@ func _physics_process(delta: float) -> void:
 			if dist <= attack_range:
 				state = State.WINDUP
 				timer = windup_time
-				sprite.speed_scale = 0.35 / windup_time   # o golpe cai no quadro 3
+				sprite.speed_scale = 0.35 / windup_time
 				sprite.play("attack_" + facing)
-			elif dist > LOSE_RANGE:
+			elif not always_chase and dist > LOSE_RANGE:
 				state = State.IDLE
 		State.WINDUP:
 			velocity = Vector2.ZERO
