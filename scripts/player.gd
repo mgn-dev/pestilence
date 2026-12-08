@@ -13,15 +13,15 @@ const HIT_FRAMES := Vector2i(1, 3)
 const DAMAGE := {1: 10, 2: 15}
 const HIT_BOX := {
 	"right": [Vector2(22, -1), Vector2(36, 30)],
-	"left":  [Vector2(-22, -1), Vector2(36, 30)],
-	"down":  [Vector2(0, 17), Vector2(52, 26)],
-	"up":    [Vector2(0, -15), Vector2(52, 24)],
+	"left": [Vector2(-22, -1), Vector2(36, 30)],
+	"down": [Vector2(0, 17), Vector2(52, 26)],
+	"up": [Vector2(0, -15), Vector2(52, 24)],
 }
 const FACING_VEC := {
 	"right": Vector2.RIGHT,
-	"left":  Vector2.LEFT,
-	"down":  Vector2.DOWN,
-	"up":    Vector2.UP,
+	"left": Vector2.LEFT,
+	"down": Vector2.DOWN,
+	"up": Vector2.UP,
 }
 const SPIN_DIRS := ["right", "down", "left", "up"]
 
@@ -39,7 +39,12 @@ const STAMINA_DELAY := 0.4
 const INVULN_TIME := 0.6
 const BLOOD_COST := 15.0
 const BLOOD_SLOW := 0.5
-const BLOOD_ANGLE := {"right": 0.0, "down": PI * 0.5, "left": PI, "up": -PI * 0.5}
+const BLOOD_ANGLE := {
+	"right": 0.0,
+	"down": PI * 0.5,
+	"left": PI,
+	"up": -PI * 0.5,
+}
 
 const DASH_SPEED := 380.0
 const DASH_TIME := 0.16
@@ -81,12 +86,12 @@ const T_ATTACK_SPEED := 2.5
 const T_ATTACK_MOVE_MULT := 1.0
 
 const GAME_OVER := preload("res://scripts/game_over.gd")
-
-@onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
+const BLOOD_BREATH := preload("res://scripts/blood_breath.gd")
+const DARK_FRAMES_PATH := "res://assets/sprites/player_frames_dark.tres"
 
 var hitbox: Area2D
 var hit_shape: CollisionShape2D
-var hit_bodies: Array = []
+var hit_bodies: Array[Node] = []
 var frames_human: SpriteFrames
 var frames_dark: SpriteFrames
 var blood: Node2D
@@ -117,7 +122,7 @@ var dash_dir := Vector2.ZERO
 var ghost_cd := 0.0
 var flash_dashing := false
 var flash_start := Vector2.ZERO
-var dash_hit_bodies: Array = []
+var dash_hit_bodies: Array[Node] = []
 var saved_mask := 0
 
 var charging := false
@@ -130,32 +135,112 @@ var lunge_dir := Vector2.ZERO
 var spinning := false
 var spin_time := 0.0
 var spin_hit_index := 0
-var spin_hit_bodies: Array = []
+var spin_hit_bodies: Array[Node] = []
 var spin_saved_mask := 0
 var spin_shape: CircleShape2D
 var spin_visual: Node2D
 
+@onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
+
+
 func _ready() -> void:
 	add_to_group("player")
 	motion_mode = MOTION_MODE_FLOATING
-	hitbox = Area2D.new()
-	hitbox.collision_layer = 0
-	hitbox.collision_mask = ENEMY_MASK
-	hit_shape = CollisionShape2D.new()
-	hit_shape.shape = RectangleShape2D.new()
-	hit_shape.disabled = true
-	hitbox.add_child(hit_shape)
-	add_child(hitbox)
+
+	_setup_hitbox()
 	_setup_charge_aura()
 	_setup_spin()
+
 	sprite.animation_finished.connect(_on_animation_finished)
 	sprite.frame_changed.connect(_on_frame_changed)
 	frames_human = sprite.sprite_frames
-	frames_dark = load("res://assets/sprites/player_frames_dark.tres")
+	frames_dark = load(DARK_FRAMES_PATH)
 	sprite.play("idle_down")
-	blood = preload("res://scripts/blood_breath.gd").new()
+
+	blood = BLOOD_BREATH.new()
 	add_child(blood)
 	GameState.restore_to(self)
+
+
+func _physics_process(delta: float) -> void:
+	if dead:
+		return
+
+	_update_timers(delta)
+	_update_visuals()
+	_update_resources(delta)
+
+	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	_handle_actions(dir)
+	_update_charge(delta)
+	_update_blood_breath(delta)
+
+	var prev_pos := global_position
+	_update_movement(delta, dir)
+	move_and_slide()
+	_process_active_hits(prev_pos)
+
+
+func add_corruption(amount: float) -> void:
+	corruption = clampf(corruption + amount, 0.0, MAX_CORRUPTION)
+	corruption_changed.emit(corruption, MAX_CORRUPTION)
+
+
+func set_transformed(on: bool) -> void:
+	if on == transformed:
+		return
+	transformed = on
+	var anim := sprite.animation
+	var frame := sprite.frame
+	sprite.speed_scale = T_ATTACK_SPEED if on else 1.0
+	sprite.sprite_frames = frames_dark if on else frames_human
+	sprite.play(anim)
+	sprite.frame = frame
+
+
+func take_damage(amount: int, _from: Vector2 = Vector2.ZERO) -> void:
+	if dead or invuln > 0.0 or dash_time > 0.0:
+		return
+	charging = false
+	charge_time = 0.0
+	if transformed:
+		amount = int(ceil(amount * T_DAMAGE_TAKEN))
+	hp = maxi(hp - amount, 0)
+	invuln = INVULN_TIME
+	health_changed.emit(hp, MAX_HP)
+	if hp == 0:
+		_die()
+
+
+func use_flask() -> void:
+	if flasks <= 0 or hp >= MAX_HP or flask_cd > 0.0 or dead:
+		return
+	flasks -= 1
+	flask_cd = FLASK_COOLDOWN
+	_heal(FLASK_HEAL)
+	flasks_changed.emit(flasks, MAX_FLASKS)
+
+
+func pickup_flask() -> void:
+	if flasks < MAX_FLASKS:
+		flasks += 1
+		flasks_changed.emit(flasks, MAX_FLASKS)
+	else:
+		_heal(PICKUP_HEAL)
+
+
+func _setup_hitbox() -> void:
+	hitbox = Area2D.new()
+	hitbox.collision_layer = 0
+	hitbox.collision_mask = ENEMY_MASK
+
+	hit_shape = CollisionShape2D.new()
+	hit_shape.shape = RectangleShape2D.new()
+	hit_shape.disabled = true
+
+	hitbox.add_child(hit_shape)
+	add_child(hitbox)
+
 
 func _setup_charge_aura() -> void:
 	var grad := Gradient.new()
@@ -166,6 +251,7 @@ func _setup_charge_aura() -> void:
 		Color(0.8, 0.0, 0.05, 0.2),
 		Color(0.5, 0.0, 0.0, 0.0),
 	])
+
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -173,8 +259,10 @@ func _setup_charge_aura() -> void:
 	tex.fill_to = Vector2(0.5, 0.0)
 	tex.width = 64
 	tex.height = 64
+
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+
 	charge_aura = Sprite2D.new()
 	charge_aura.texture = tex
 	charge_aura.material = mat
@@ -182,6 +270,7 @@ func _setup_charge_aura() -> void:
 	charge_aura.z_index = -1
 	charge_aura.visible = false
 	add_child(charge_aura)
+
 
 func _setup_spin() -> void:
 	spin_shape = CircleShape2D.new()
@@ -203,13 +292,13 @@ func _setup_spin() -> void:
 	var radius := SPIN_RADIUS * 0.88
 	var steps := 14
 	for offset_angle in [0.0, PI]:
-		var pts := PackedVector2Array()
+		var points := PackedVector2Array()
 		for i in range(steps + 1):
-			var a: float = offset_angle + lerpf(-1.25, 0.35, float(i) / steps)
-			pts.append(Vector2.from_angle(a) * radius)
+			var angle: float = offset_angle + lerpf(-1.25, 0.35, float(i) / steps)
+			points.append(Vector2.from_angle(angle) * radius)
 
 		var glow := Line2D.new()
-		glow.points = pts
+		glow.points = points
 		glow.width = 16.0
 		glow.width_curve = curve
 		glow.default_color = Color(1.4, 0.85, 0.25, 0.75)
@@ -219,7 +308,7 @@ func _setup_spin() -> void:
 		spin_visual.add_child(glow)
 
 		var core := Line2D.new()
-		core.points = pts
+		core.points = points
 		core.width = 6.0
 		core.width_curve = curve
 		core.default_color = Color(1.0, 0.96, 0.78, 0.98)
@@ -227,54 +316,63 @@ func _setup_spin() -> void:
 		core.end_cap_mode = Line2D.LINE_CAP_ROUND
 		spin_visual.add_child(core)
 
-func _physics_process(delta: float) -> void:
-	if dead:
-		return
+
+func _update_timers(delta: float) -> void:
 	invuln = maxf(invuln - delta, 0.0)
 	transform_cd = maxf(transform_cd - delta, 0.0)
 	flask_cd = maxf(flask_cd - delta, 0.0)
 	dash_cd = maxf(dash_cd - delta, 0.0)
 
+
+func _update_visuals() -> void:
 	var alpha := 0.4 if (invuln > 0.0 and int(invuln * 20.0) % 2 == 0) else 1.0
 	var req_charge := T_CHARGE_TIME if transformed else CHARGE_TIME
+
 	if flash_dashing:
 		charge_aura.visible = false
 		sprite.modulate = Color(1.8, 0.9, 2.5, 0.85)
-	elif spinning:
+		return
+
+	if spinning:
 		charge_aura.visible = false
 		sprite.modulate = Color(1.45, 1.3, 0.9, alpha)
-	elif charging and charge_time >= CHARGE_HOLD_DELAY:
-		var t := clampf((charge_time - CHARGE_HOLD_DELAY) / (req_charge - CHARGE_HOLD_DELAY), 0.0, 1.0)
+		return
+
+	if charging and charge_time >= CHARGE_HOLD_DELAY:
+		var ratio := clampf((charge_time - CHARGE_HOLD_DELAY) / (req_charge - CHARGE_HOLD_DELAY), 0.0, 1.0)
 		var full := charge_time >= req_charge
 		if transformed:
 			charge_aura.visible = true
 			var pulse := 1.0 + sin(charge_time * (36.0 if full else 18.0)) * (0.18 if full else 0.06)
-			var s := (1.25 if full else lerpf(0.55, 1.05, t)) * pulse
-			charge_aura.scale = Vector2(s, s)
-			charge_aura.modulate = Color(1.8, 0.15, 0.2, 0.85) if full else Color(1.3, 0.1, 0.15, 0.25 + 0.45 * t)
+			var aura_scale := (1.25 if full else lerpf(0.55, 1.05, ratio)) * pulse
+			charge_aura.scale = Vector2(aura_scale, aura_scale)
+			charge_aura.modulate = Color(1.8, 0.15, 0.2, 0.85) if full else Color(1.3, 0.1, 0.15, 0.25 + 0.45 * ratio)
 			if full:
 				sprite.modulate = Color(2.1 * pulse, 0.65 * pulse, 0.7 * pulse, alpha)
 			else:
-				sprite.modulate = Color(1.0 + 0.75 * t, 1.0 - 0.3 * t, 1.0 - 0.3 * t, alpha)
+				sprite.modulate = Color(1.0 + 0.75 * ratio, 1.0 - 0.3 * ratio, 1.0 - 0.3 * ratio, alpha)
 		else:
 			charge_aura.visible = false
 			if full:
 				var pulse := 1.0 + sin(charge_time * 36.0) * 0.25
 				sprite.modulate = Color(2.2 * pulse, 1.9 * pulse, 1.1 * pulse, alpha)
 			else:
-				sprite.modulate = Color(1.0 + 0.6 * t, 1.0 + 0.45 * t, 1.0 - 0.25 * t, alpha)
-	else:
-		charge_aura.visible = false
-		sprite.modulate = Color(1.0, 1.0, 1.0, alpha)
+				sprite.modulate = Color(1.0 + 0.6 * ratio, 1.0 + 0.45 * ratio, 1.0 - 0.25 * ratio, alpha)
+		return
 
+	charge_aura.visible = false
+	sprite.modulate = Color(1.0, 1.0, 1.0, alpha)
+
+
+func _update_resources(delta: float) -> void:
 	if stamina_delay > 0.0:
 		stamina_delay -= delta
 	elif stamina < MAX_STAMINA:
 		_add_stamina(STAMINA_REGEN * delta)
 	_update_corruption(delta)
 
-	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 
+func _handle_actions(dir: Vector2) -> void:
 	if Input.is_action_just_pressed("dash"):
 		_try_dash(dir)
 	if Input.is_action_just_pressed("heal"):
@@ -288,35 +386,43 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("transform"):
 		_toggle_transform()
 
-	if charging:
-		var aim := get_global_mouse_position() - global_position
-		if charge_time >= CHARGE_HOLD_DELAY and aim.length_squared() > 1.0:
-			_update_facing(aim)
-		if not Input.is_action_pressed("attack"):
-			var is_charged := charge_time >= req_charge
-			charging = false
-			charge_time = 0.0
-			if is_charged:
-				_start_charged_attack(aim.normalized() if aim.length_squared() > 1.0 else FACING_VEC[facing])
-			else:
-				_try_attack()
-		else:
-			charge_time += delta
 
+func _update_charge(delta: float) -> void:
+	if not charging:
+		return
+	var req_charge := T_CHARGE_TIME if transformed else CHARGE_TIME
+	var aim := get_global_mouse_position() - global_position
+	if charge_time >= CHARGE_HOLD_DELAY and aim.length_squared() > 1.0:
+		_update_facing(aim)
+	if not Input.is_action_pressed("attack"):
+		var is_charged := charge_time >= req_charge
+		charging = false
+		charge_time = 0.0
+		if is_charged:
+			var aim_dir: Vector2 = aim.normalized() if aim.length_squared() > 1.0 else FACING_VEC[facing]
+			_start_charged_attack(aim_dir)
+		else:
+			_try_attack()
+	else:
+		charge_time += delta
+
+
+func _update_blood_breath(delta: float) -> void:
 	breathing = Input.is_action_pressed("blood") and hp > 1 and not attacking and not charging and dash_time <= 0.0
 	blood.set_active(breathing)
-	if breathing:
-		blood.rotation = BLOOD_ANGLE[facing]
-		blood.position = Vector2(0, -20) + Vector2.from_angle(blood.rotation) * 4.0
-		blood_acc += BLOOD_COST * delta
-		var whole := int(blood_acc)
-		if whole > 0:
-			blood_acc -= whole
-			hp = maxi(hp - whole, 1)
-			health_changed.emit(hp, MAX_HP)
+	if not breathing:
+		return
+	blood.rotation = BLOOD_ANGLE[facing]
+	blood.position = Vector2(0.0, -20.0) + Vector2.from_angle(blood.rotation) * 4.0
+	blood_acc += BLOOD_COST * delta
+	var whole := int(blood_acc)
+	if whole > 0:
+		blood_acc -= whole
+		hp = maxi(hp - whole, 1)
+		health_changed.emit(hp, MAX_HP)
 
-	var prev_pos := global_position
 
+func _update_movement(delta: float, dir: Vector2) -> void:
 	if dash_time > 0.0:
 		var step := minf(dash_time, delta)
 		dash_time = maxf(dash_time - delta, 0.0)
@@ -337,12 +443,12 @@ func _physics_process(delta: float) -> void:
 		velocity = lunge_dir * SPIN_SPEED * ease_mult * (step / delta)
 
 		spin_visual.rotation += (TAU * SPIN_ROTATIONS / SPIN_DURATION) * step
-		var s := lerpf(0.9, 1.08, sin(progress * PI))
-		spin_visual.scale = Vector2(s, s)
+		var spin_scale := lerpf(0.9, 1.08, sin(progress * PI))
+		spin_visual.scale = Vector2(spin_scale, spin_scale)
 		spin_visual.modulate.a = clampf((1.0 - progress) * 4.0, 0.0, 1.0)
 
 		var dir_idx := posmod(int(round(spin_visual.rotation / (PI * 0.5))), 4)
-		var spin_anim: String = "attack2_" + SPIN_DIRS[dir_idx]
+		var spin_anim := "attack2_%s" % SPIN_DIRS[dir_idx]
 		if sprite.animation != spin_anim:
 			sprite.play(spin_anim)
 			sprite.frame = HIT_FRAMES.x
@@ -358,15 +464,17 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector2.ZERO
 	else:
 		var slowing_charge := charging and charge_time >= CHARGE_HOLD_DELAY
-		var move_mult := (T_SPEED_MULT if transformed else 1.0) * (CHARGE_SLOW if slowing_charge else (BLOOD_SLOW if breathing else 1.0))
-		velocity = dir * SPEED * move_mult
+		var speed_mult := T_SPEED_MULT if transformed else 1.0
+		var action_mult := CHARGE_SLOW if slowing_charge else (BLOOD_SLOW if breathing else 1.0)
+		velocity = dir * SPEED * speed_mult * action_mult
 		if dir != Vector2.ZERO and not slowing_charge:
 			_update_facing(dir)
-		var anim := ("run_" if dir != Vector2.ZERO else "idle_") + facing
+		var anim := "%s_%s" % ["run" if dir != Vector2.ZERO else "idle", facing]
 		if sprite.animation != anim:
 			sprite.play(anim)
-	move_and_slide()
 
+
+func _process_active_hits(prev_pos: Vector2) -> void:
 	if flash_dashing:
 		_check_flash_hits(prev_pos, global_position)
 		if dash_time <= 0.0:
@@ -390,13 +498,14 @@ func _physics_process(delta: float) -> void:
 				if body.has_method("take_damage"):
 					body.take_damage(dmg, global_position)
 
-func _update_facing(v: Vector2) -> void:
-	if absf(v.x) >= absf(v.y):
-		facing = "right" if v.x > 0.0 else "left"
-	else:
-		facing = "down" if v.y > 0.0 else "up"
 
-# --- dash ---
+func _update_facing(dir: Vector2) -> void:
+	if absf(dir.x) >= absf(dir.y):
+		facing = "right" if dir.x > 0.0 else "left"
+	else:
+		facing = "down" if dir.y > 0.0 else "up"
+
+
 func _try_dash(dir: Vector2) -> void:
 	if dash_time > 0.0 or dash_cd > 0.0 or not _spend_stamina(DASH_COST):
 		return
@@ -428,7 +537,8 @@ func _try_dash(dir: Vector2) -> void:
 	else:
 		dash_time = DASH_TIME
 		dash_cd = DASH_COOLDOWN
-	sprite.play("run_" + facing)
+	sprite.play("run_%s" % facing)
+
 
 func _check_flash_hits(from_pos: Vector2, to_pos: Vector2) -> void:
 	var diff := to_pos - from_pos
@@ -437,23 +547,27 @@ func _check_flash_hits(from_pos: Vector2, to_pos: Vector2) -> void:
 		return
 	var shape := RectangleShape2D.new()
 	shape.size = Vector2(dist + FLASH_WIDTH, FLASH_WIDTH)
+
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = shape
 	query.transform = Transform2D(diff.angle(), (from_pos + to_pos) * 0.5)
 	query.collision_mask = ENEMY_MASK
 	query.collide_with_bodies = true
 	query.collide_with_areas = false
+
 	for hit in get_world_2d().direct_space_state.intersect_shape(query):
-		var body: Node = hit["collider"]
-		if body not in dash_hit_bodies:
+		var body := hit["collider"] as Node
+		if body != null and body not in dash_hit_bodies:
 			dash_hit_bodies.append(body)
 			if body.has_method("take_damage"):
 				body.take_damage(FLASH_DAMAGE, from_pos)
+
 
 func _end_flash_dash() -> void:
 	flash_dashing = false
 	collision_mask = saved_mask
 	_spawn_flash_streak(flash_start, global_position)
+
 
 func _spawn_flash_streak(from_pos: Vector2, to_pos: Vector2) -> void:
 	var line := Line2D.new()
@@ -467,10 +581,12 @@ func _spawn_flash_streak(from_pos: Vector2, to_pos: Vector2) -> void:
 	line.end_cap_mode = Line2D.LINE_CAP_ROUND
 	line.z_index = z_index - 1
 	get_parent().add_child(line)
+
 	var tween := line.create_tween().set_parallel(true)
 	tween.tween_property(line, "width", 0.0, 0.16)
 	tween.tween_property(line, "modulate:a", 0.0, 0.16)
 	tween.chain().tween_callback(line.queue_free)
+
 
 func _spawn_ghost() -> void:
 	var ghost := Sprite2D.new()
@@ -487,11 +603,12 @@ func _spawn_ghost() -> void:
 	else:
 		ghost.modulate = Color(1.0, 1.0, 1.0, 0.5)
 	get_parent().add_child(ghost)
+
 	var tween := ghost.create_tween()
 	tween.tween_property(ghost, "modulate:a", 0.0, 0.2)
 	tween.tween_callback(ghost.queue_free)
 
-# --- ataque ---
+
 func _try_attack() -> void:
 	if dash_time > 0.0 or spinning:
 		return
@@ -502,6 +619,7 @@ func _try_attack() -> void:
 		attacking = true
 		_start_step(1)
 
+
 func _start_step(step: int) -> void:
 	charged_attack = false
 	dark_charge = false
@@ -509,11 +627,13 @@ func _start_step(step: int) -> void:
 	combo_queued = false
 	hit_bodies.clear()
 	_set_hit(false)
+
 	var data: Array = HIT_BOX[facing]
 	hitbox.rotation = 0.0
 	hitbox.position = data[0]
 	(hit_shape.shape as RectangleShape2D).size = data[1]
 	sprite.play("attack%d_%s" % [step, facing])
+
 
 func _start_charged_attack(aim_dir: Vector2) -> void:
 	charging = false
@@ -532,10 +652,11 @@ func _start_charged_attack(aim_dir: Vector2) -> void:
 	ghost_cd = 0.0
 	_update_facing(lunge_dir)
 	if dark_charge:
-		sprite.play("attack2_" + facing)
+		sprite.play("attack2_%s" % facing)
 		sprite.frame = 0
 	else:
 		_start_spin()
+
 
 func _start_spin() -> void:
 	spinning = true
@@ -544,13 +665,16 @@ func _start_spin() -> void:
 	spin_hit_bodies.clear()
 	spin_saved_mask = collision_mask
 	collision_mask &= ~ENEMY_MASK
+
 	spin_visual.visible = true
 	spin_visual.rotation = lunge_dir.angle()
 	spin_visual.scale = Vector2(0.9, 0.9)
 	spin_visual.modulate.a = 1.0
-	sprite.play("attack2_" + facing)
+
+	sprite.play("attack2_%s" % facing)
 	sprite.frame = HIT_FRAMES.x
 	_check_spin_hits()
+
 
 func _check_spin_hits() -> void:
 	var query := PhysicsShapeQueryParameters2D.new()
@@ -559,12 +683,14 @@ func _check_spin_hits() -> void:
 	query.collision_mask = ENEMY_MASK
 	query.collide_with_bodies = true
 	query.collide_with_areas = false
+
 	for hit in get_world_2d().direct_space_state.intersect_shape(query):
-		var body: Node = hit["collider"]
-		if body not in spin_hit_bodies:
+		var body := hit["collider"] as Node
+		if body != null and body not in spin_hit_bodies:
 			spin_hit_bodies.append(body)
 			if body.has_method("take_damage"):
 				body.take_damage(SPIN_HIT_DAMAGE, global_position)
+
 
 func _end_spin() -> void:
 	spinning = false
@@ -575,12 +701,14 @@ func _end_spin() -> void:
 	spin_visual.visible = false
 	_update_facing(lunge_dir)
 
+
 func _spawn_dark_slash_projectile(dir: Vector2) -> void:
 	var wave := SlashProjectile.new()
 	wave.position = position
 	wave.z_index = z_index + 1
 	wave.setup(dir, T_SLASH_SPEED, T_CHARGE_DAMAGE, T_SLASH_ARC_DEG, T_SLASH_RADIUS, ENEMY_MASK, WALL_MASK)
 	get_parent().add_child(wave)
+
 
 func _on_frame_changed() -> void:
 	if spinning:
@@ -591,9 +719,11 @@ func _on_frame_changed() -> void:
 		slash_spawned = true
 		_spawn_dark_slash_projectile(lunge_dir)
 
+
 func _set_hit(on: bool) -> void:
 	hit_active = on
 	hit_shape.set_deferred("disabled", not on)
+
 
 func _on_animation_finished() -> void:
 	if not attacking or spinning:
@@ -610,10 +740,11 @@ func _on_animation_finished() -> void:
 		attacking = false
 		_set_hit(false)
 
-# --- stamina e corrupção ---
+
 func _add_stamina(amount: float) -> void:
 	stamina = clampf(stamina + amount, 0.0, MAX_STAMINA)
 	stamina_changed.emit(stamina, MAX_STAMINA)
+
 
 func _spend_stamina(cost: float = ATTACK_COST) -> bool:
 	if transformed:
@@ -624,9 +755,6 @@ func _spend_stamina(cost: float = ATTACK_COST) -> bool:
 	stamina_delay = STAMINA_DELAY
 	return true
 
-func add_corruption(amount: float) -> void:
-	corruption = clampf(corruption + amount, 0.0, MAX_CORRUPTION)
-	corruption_changed.emit(corruption, MAX_CORRUPTION)
 
 func _update_corruption(delta: float) -> void:
 	if transformed:
@@ -636,7 +764,7 @@ func _update_corruption(delta: float) -> void:
 	if corruption >= MAX_CORRUPTION:
 		_die()
 
-# --- transformação ---
+
 func _toggle_transform() -> void:
 	if transform_cd > 0.0:
 		return
@@ -649,30 +777,6 @@ func _toggle_transform() -> void:
 	if transformed:
 		add_corruption(TRANSFORM_BURST)
 
-func set_transformed(on: bool) -> void:
-	if on == transformed:
-		return
-	transformed = on
-	var anim := sprite.animation
-	var frame := sprite.frame
-	sprite.speed_scale = T_ATTACK_SPEED if on else 1.0
-	sprite.sprite_frames = frames_dark if on else frames_human
-	sprite.play(anim)
-	sprite.frame = frame
-
-# --- dano e morte ---
-func take_damage(amount: int, _from: Vector2 = Vector2.ZERO) -> void:
-	if dead or invuln > 0.0 or dash_time > 0.0:
-		return
-	charging = false
-	charge_time = 0.0
-	if transformed:
-		amount = int(ceil(amount * T_DAMAGE_TAKEN))
-	hp = maxi(hp - amount, 0)
-	invuln = INVULN_TIME
-	health_changed.emit(hp, MAX_HP)
-	if hp == 0:
-		_die()
 
 func _die() -> void:
 	if dead:
@@ -696,21 +800,6 @@ func _die() -> void:
 	await get_tree().create_timer(0.5).timeout
 	get_tree().current_scene.add_child(GAME_OVER.new())
 
-func use_flask() -> void:
-	if flasks <= 0 or hp >= MAX_HP or flask_cd > 0.0 or dead:
-		return
-	flasks -= 1
-	flask_cd = FLASK_COOLDOWN
-	_heal(FLASK_HEAL)
-	flasks_changed.emit(flasks, MAX_FLASKS)
-
-# --- pickup de vida ---
-func pickup_flask() -> void:
-	if flasks < MAX_FLASKS:
-		flasks += 1
-		flasks_changed.emit(flasks, MAX_FLASKS)
-	else:
-		_heal(PICKUP_HEAL)
 
 func _heal(amount: int) -> void:
 	hp = mini(hp + amount, MAX_HP)
@@ -727,12 +816,21 @@ class SlashProjectile extends Node2D:
 	var wall_mask := 1
 	var life := 1.4
 	var impacted := false
-	var hit_bodies: Array = []
+	var hit_bodies: Array[Node] = []
 	var glow_line: Line2D
 	var core_line: Line2D
 	var trail: CPUParticles2D
 
-	func setup(p_dir: Vector2, p_speed: float, p_damage: int, p_arc: float, p_radius: float, p_enemy_mask: int, p_wall_mask: int) -> void:
+
+	func setup(
+		p_dir: Vector2,
+		p_speed: float,
+		p_damage: int,
+		p_arc: float,
+		p_radius: float,
+		p_enemy_mask: int,
+		p_wall_mask: int
+	) -> void:
 		dir = p_dir.normalized()
 		speed = p_speed
 		damage = p_damage
@@ -741,15 +839,16 @@ class SlashProjectile extends Node2D:
 		enemy_mask = p_enemy_mask
 		wall_mask = p_wall_mask
 
+
 	func _ready() -> void:
 		rotation = dir.angle()
 		var half := deg_to_rad(arc_deg * 0.5)
 		var steps := 18
 		var shift := Vector2(radius * 0.45, 0.0)
-		var pts := PackedVector2Array()
+		var points := PackedVector2Array()
 		for i in range(steps + 1):
-			var a := lerpf(-half, half, float(i) / steps)
-			pts.append(Vector2.from_angle(a) * radius - shift)
+			var angle := lerpf(-half, half, float(i) / steps)
+			points.append(Vector2.from_angle(angle) * radius - shift)
 
 		var curve := Curve.new()
 		curve.add_point(Vector2(0.0, 0.05))
@@ -760,7 +859,7 @@ class SlashProjectile extends Node2D:
 		add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 
 		glow_line = Line2D.new()
-		glow_line.points = pts
+		glow_line.points = points
 		glow_line.width = 22.0
 		glow_line.width_curve = curve
 		glow_line.default_color = Color(1.8, 0.12, 0.2, 0.85)
@@ -768,7 +867,7 @@ class SlashProjectile extends Node2D:
 		add_child(glow_line)
 
 		core_line = Line2D.new()
-		core_line.points = pts
+		core_line.points = points
 		core_line.width = 9.0
 		core_line.width_curve = curve
 		core_line.default_color = Color(1.0, 0.78, 0.82, 1.0)
@@ -789,6 +888,7 @@ class SlashProjectile extends Node2D:
 		trail.initial_velocity_max = 90.0
 		trail.scale_amount_min = 2.0
 		trail.scale_amount_max = 4.5
+
 		var grad := Gradient.new()
 		grad.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
 		grad.colors = PackedColorArray([
@@ -798,6 +898,7 @@ class SlashProjectile extends Node2D:
 		])
 		trail.color_ramp = grad
 		add_child(trail)
+
 
 	func _physics_process(delta: float) -> void:
 		if impacted:
@@ -817,24 +918,29 @@ class SlashProjectile extends Node2D:
 		if not wall_hit.is_empty() or life <= 0.0:
 			_finish()
 
+
 	func _sweep_enemies(space: PhysicsDirectSpaceState2D, from_pos: Vector2, to_pos: Vector2) -> void:
 		var move_dist := from_pos.distance_to(to_pos)
 		var half_rad := deg_to_rad(arc_deg * 0.5)
 		var blade_width := radius * 2.0 * sin(minf(half_rad, PI * 0.5))
+
 		var shape := RectangleShape2D.new()
 		shape.size = Vector2(move_dist + 36.0, blade_width)
+
 		var query := PhysicsShapeQueryParameters2D.new()
 		query.shape = shape
 		query.transform = Transform2D(dir.angle(), (from_pos + to_pos) * 0.5 + dir * 6.0)
 		query.collision_mask = enemy_mask
 		query.collide_with_bodies = true
 		query.collide_with_areas = false
+
 		for hit in space.intersect_shape(query):
-			var body: Node = hit["collider"]
-			if body not in hit_bodies:
+			var body := hit["collider"] as Node
+			if body != null and body not in hit_bodies:
 				hit_bodies.append(body)
 				if body.has_method("take_damage"):
 					body.take_damage(damage, from_pos)
+
 
 	func _finish() -> void:
 		impacted = true

@@ -20,9 +20,9 @@ var glow_particles: CPUParticles2D
 var glow_tex: GradientTexture2D
 
 func _ready() -> void:
-	glow_tex = _create_glow_texture()
-	_setup_particles()
-	_setup_hitbox()
+	glow_tex = _make_glow_tex()
+	_build_particles()
+	_build_hitbox()
 
 func set_active(on: bool) -> void:
 	if active == on:
@@ -59,7 +59,7 @@ func _apply_burn(target: Node) -> void:
 	burn.setup(BURN_DURATION, BURN_DAMAGE, BURN_TICK, glow_tex)
 	target.add_child(burn)
 
-func _setup_hitbox() -> void:
+func _build_hitbox() -> void:
 	area = Area2D.new()
 	area.collision_layer = 0
 	area.collision_mask = ENEMY_MASK
@@ -75,8 +75,7 @@ func _setup_hitbox() -> void:
 	area.add_child(poly)
 	add_child(area)
 
-func _setup_particles() -> void:
-	# Camada principal: gotas de sangue vermelho vivo
+func _build_particles() -> void:
 	stream_particles = CPUParticles2D.new()
 	stream_particles.emitting = false
 	stream_particles.amount = 48
@@ -99,7 +98,6 @@ func _setup_particles() -> void:
 	stream_particles.color_ramp = blood_grad
 	add_child(stream_particles)
 
-	# Camada de brilho suave (blend aditivo)
 	var add_mat := CanvasItemMaterial.new()
 	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 
@@ -127,7 +125,7 @@ func _setup_particles() -> void:
 	glow_particles.color_ramp = glow_grad
 	add_child(glow_particles)
 
-func _create_glow_texture() -> GradientTexture2D:
+func _make_glow_tex() -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
 	grad.colors = PackedColorArray([
@@ -152,7 +150,7 @@ class BurnEffect extends Node2D:
 	var tick_damage := 5
 	var fading := false
 	var fade_time := 0.45
-	var flame_particles: CPUParticles2D
+	var flame: CPUParticles2D
 	var glow_tex: GradientTexture2D
 
 	func setup(duration: float, damage: int, interval: float, tex: GradientTexture2D) -> void:
@@ -169,7 +167,7 @@ class BurnEffect extends Node2D:
 		if fading:
 			fading = false
 			fade_time = 0.45
-			flame_particles.emitting = true
+			flame.emitting = true
 
 	func _ready() -> void:
 		z_index = 2
@@ -178,22 +176,22 @@ class BurnEffect extends Node2D:
 		var add_mat := CanvasItemMaterial.new()
 		add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 
-		flame_particles = CPUParticles2D.new()
-		flame_particles.emitting = true
-		flame_particles.amount = 14
-		flame_particles.lifetime = 0.42
-		flame_particles.local_coords = false
-		flame_particles.texture = glow_tex
-		flame_particles.material = add_mat
-		flame_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-		flame_particles.emission_rect_extents = Vector2(9.0, 10.0)
-		flame_particles.direction = Vector2.UP
-		flame_particles.spread = 28.0
-		flame_particles.gravity = Vector2(0, -45)
-		flame_particles.initial_velocity_min = 12.0
-		flame_particles.initial_velocity_max = 28.0
-		flame_particles.scale_amount_min = 0.35
-		flame_particles.scale_amount_max = 0.75
+		flame = CPUParticles2D.new()
+		flame.emitting = true
+		flame.amount = 14
+		flame.lifetime = 0.42
+		flame.local_coords = false
+		flame.texture = glow_tex
+		flame.material = add_mat
+		flame.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		flame.emission_rect_extents = Vector2(9.0, 10.0)
+		flame.direction = Vector2.UP
+		flame.spread = 28.0
+		flame.gravity = Vector2(0, -45)
+		flame.initial_velocity_min = 12.0
+		flame.initial_velocity_max = 28.0
+		flame.scale_amount_min = 0.35
+		flame.scale_amount_max = 0.75
 		var grad := Gradient.new()
 		grad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
 		grad.colors = PackedColorArray([
@@ -201,8 +199,8 @@ class BurnEffect extends Node2D:
 			Color(1.3, 0.1, 0.08, 0.55),
 			Color(0.5, 0.0, 0.02, 0.0),
 		])
-		flame_particles.color_ramp = grad
-		add_child(flame_particles)
+		flame.color_ramp = grad
+		add_child(flame)
 
 	func _physics_process(delta: float) -> void:
 		var target := get_parent()
@@ -225,4 +223,4 @@ class BurnEffect extends Node2D:
 
 		if time_left <= 0.0:
 			fading = true
-			flame_particles.emitting = false
+			flame.emitting = false

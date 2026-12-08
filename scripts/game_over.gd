@@ -10,20 +10,87 @@ func _ready() -> void:
 
 	var h := get_viewport().get_visible_rect().size.y
 	var title_size := clampi(int(h * 0.11), 20, 62)
-	var btn_font_size := clampi(int(h * 0.042), 10, 18)
-	var btn_w := clampf(h * 0.46, 120.0, 230.0)
-	var btn_h := clampf(h * 0.115, 28.0, 46.0)
+	var btn_font := clampi(int(h * 0.042), 10, 18)
+	var btn_size := Vector2(clampf(h * 0.46, 120.0, 230.0), clampf(h * 0.115, 28.0, 46.0))
 
 	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.02, 0.01, 0.02, 0.0)
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(backdrop)
+	var bg := ColorRect.new()
+	bg.color = Color(0.02, 0.01, 0.02, 0.0)
+	root.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var glow := TextureRect.new()
+	glow.texture = _make_glow()
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.modulate.a = 0.0
+	root.add_child(glow)
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var center := CenterContainer.new()
+	root.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", maxi(int(h * 0.035), 10))
+	center.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "GAME OVER"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", title_size)
+	title.add_theme_color_override("font_color", Color(0.92, 0.16, 0.22))
+	title.add_theme_color_override("font_outline_color", Color(0.08, 0.0, 0.02))
+	title.add_theme_constant_override("outline_size", maxi(int(title_size * 0.14), 3))
+	title.modulate.a = 0.0
+	vbox.add_child(title)
+
+	var line_box := CenterContainer.new()
+	vbox.add_child(line_box)
+	var line := ColorRect.new()
+	line.color = Color(0.75, 0.12, 0.18, 0.8)
+	line.custom_minimum_size = Vector2(clampf(h * 0.36, 90.0, 180.0), 2.0)
+	line.modulate.a = 0.0
+	line_box.add_child(line)
+
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0.0, clampf(h * 0.045, 8.0, 22.0))
+	vbox.add_child(spacer)
+
+	var btn_box := CenterContainer.new()
+	vbox.add_child(btn_box)
+
+	restart_btn = _make_button("RECOMEÇAR", btn_font, btn_size)
+	restart_btn.modulate.a = 0.0
+	restart_btn.disabled = true
+	restart_btn.pressed.connect(_on_restart)
+	btn_box.add_child(restart_btn)
+
+	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(bg, "color:a", 0.88, 0.9)
+	tw.parallel().tween_property(glow, "modulate:a", 1.0, 1.0)
+	tw.tween_property(title, "modulate:a", 1.0, 0.55)
+	tw.parallel().tween_property(line, "modulate:a", 1.0, 0.55)
+	tw.tween_property(restart_btn, "modulate:a", 1.0, 0.35)
+	tw.tween_callback(func():
+		restart_btn.disabled = false
+		restart_btn.grab_focus()
+	)
+
+func _on_restart() -> void:
+	if restarting:
+		return
+	restarting = true
+	restart_btn.disabled = true
+	GameState.reset()
+	SceneTransition.change_scene(get_tree().current_scene.scene_file_path)
+
+func _make_glow() -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
 	grad.colors = PackedColorArray([
@@ -38,76 +105,11 @@ func _ready() -> void:
 	tex.fill_to = Vector2(0.5, 0.0)
 	tex.width = 256
 	tex.height = 256
-	glow.texture = tex
-	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	glow.stretch_mode = TextureRect.STRETCH_SCALE
-	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glow.modulate.a = 0.0
-	root.add_child(glow)
+	return tex
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(center)
-
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", maxi(int(h * 0.035), 10))
-	center.add_child(vbox)
-
-	var title := Label.new()
-	title.text = "GAME OVER"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", title_size)
-	title.add_theme_color_override("font_color", Color(0.92, 0.16, 0.22))
-	title.add_theme_color_override("font_outline_color", Color(0.08, 0.0, 0.02, 1.0))
-	title.add_theme_constant_override("outline_size", maxi(int(title_size * 0.14), 3))
-	title.modulate.a = 0.0
-	vbox.add_child(title)
-
-	var line_holder := CenterContainer.new()
-	vbox.add_child(line_holder)
-	var line := ColorRect.new()
-	line.color = Color(0.75, 0.12, 0.18, 0.8)
-	line.custom_minimum_size = Vector2(clampf(h * 0.36, 90.0, 180.0), 2.0)
-	line.modulate.a = 0.0
-	line_holder.add_child(line)
-
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, clampf(h * 0.045, 8.0, 22.0))
-	vbox.add_child(spacer)
-
-	var btn_holder := CenterContainer.new()
-	vbox.add_child(btn_holder)
-
-	restart_btn = _create_styled_button("RECOMEÇAR", btn_font_size, Vector2(btn_w, btn_h))
-	restart_btn.modulate.a = 0.0
-	restart_btn.disabled = true
-	restart_btn.pressed.connect(_on_restart_pressed)
-	btn_holder.add_child(restart_btn)
-
-	var tween := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.tween_property(backdrop, "color:a", 0.88, 0.9)
-	tween.parallel().tween_property(glow, "modulate:a", 1.0, 1.0)
-	tween.tween_property(title, "modulate:a", 1.0, 0.55)
-	tween.parallel().tween_property(line, "modulate:a", 1.0, 0.55)
-	tween.tween_property(restart_btn, "modulate:a", 1.0, 0.35)
-	tween.tween_callback(func() -> void:
-		restart_btn.disabled = false
-		restart_btn.grab_focus()
-	)
-
-func _on_restart_pressed() -> void:
-	if restarting:
-		return
-	restarting = true
-	restart_btn.disabled = true
-	GameState.reset()
-	SceneTransition.change_scene(get_tree().current_scene.scene_file_path)
-
-func _create_styled_button(label_text: String, font_size: int, min_size: Vector2) -> Button:
+func _make_button(text: String, font_size: int, min_size: Vector2) -> Button:
 	var btn := Button.new()
-	btn.text = label_text
+	btn.text = text
 	btn.custom_minimum_size = min_size
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_size_override("font_size", font_size)
@@ -122,27 +124,29 @@ func _create_styled_button(label_text: String, font_size: int, min_size: Vector2
 	normal.set_border_width_all(2)
 	normal.set_corner_radius_all(3)
 
-	var hover := normal.duplicate() as StyleBoxFlat
+	var hover: StyleBoxFlat = normal.duplicate()
 	hover.bg_color = Color(0.45, 0.06, 0.12, 0.95)
-	hover.border_color = Color(1.0, 0.28, 0.35, 1.0)
+	hover.border_color = Color(1.0, 0.28, 0.35)
 
-	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.28, 0.03, 0.08, 1.0)
-	pressed.border_color = Color(0.85, 0.18, 0.25, 1.0)
+	var pressed: StyleBoxFlat = normal.duplicate()
+	pressed.bg_color = Color(0.28, 0.03, 0.08)
+	pressed.border_color = Color(0.85, 0.18, 0.25)
 
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("focus", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)
 
-	btn.mouse_entered.connect(func() -> void:
+	btn.mouse_entered.connect(func():
 		if btn.disabled:
 			return
 		btn.pivot_offset = btn.size * 0.5
-		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(btn, "scale", Vector2(1.05, 1.05), 0.12)
+		var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(btn, "scale", Vector2(1.05, 1.05), 0.12)
 	)
-	btn.mouse_exited.connect(func() -> void:
+	btn.mouse_exited.connect(func():
 		btn.pivot_offset = btn.size * 0.5
-		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(btn, "scale", Vector2.ONE, 0.12)
+		var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.12)
 	)
 	return btn

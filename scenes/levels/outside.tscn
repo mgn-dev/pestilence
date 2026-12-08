@@ -1802,6 +1802,12 @@ sources/3 = SubResource("TileSetAtlasSource_oe17f")
 sources/4 = SubResource("TileSetAtlasSource_lbwx5")
 sources/5 = SubResource("TileSetAtlasSource_ddemh")
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_tn0yi"]
+size = Vector2(32, 1138)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_2s28j"]
+size = Vector2(2085, 43)
+
 [node name="Main" type="Node2D" unique_id=1409422915]
 
 [node name="HUD" parent="." unique_id=744607533 instance=ExtResource("1_tn0yi")]
@@ -1858,3 +1864,31 @@ position = Vector2(971, -292)
 
 [node name="Marker2D10" type="Marker2D" parent="Spawner" unique_id=1294146371]
 position = Vector2(859, 22)
+
+[node name="StaticBody2D2" type="StaticBody2D" parent="." unique_id=1434352963]
+position = Vector2(2287, -7)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D2" unique_id=478341851]
+position = Vector2(-702, -153)
+shape = SubResource("RectangleShape2D_tn0yi")
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=249534533]
+position = Vector2(207, -41)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=421242136]
+position = Vector2(-702, -153)
+shape = SubResource("RectangleShape2D_tn0yi")
+
+[node name="StaticBody2D3" type="StaticBody2D" parent="." unique_id=1350439579]
+position = Vector2(-468, -753)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D3" unique_id=1479102185]
+position = Vector2(1024.5, 11.5)
+shape = SubResource("RectangleShape2D_2s28j")
+
+[node name="StaticBody2D4" type="StaticBody2D" parent="." unique_id=649325333]
+position = Vector2(-486, 376)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D4" unique_id=773457543]
+position = Vector2(1024.5, 11.5)
+shape = SubResource("RectangleShape2D_2s28j")
